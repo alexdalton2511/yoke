@@ -5,7 +5,7 @@ COPILOT_DIR="$HOME/.copilot"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-echo "EGL Agentic Workflows — Copilot Setup"
+echo "Yoke Agentic Workflows — Copilot Setup"
 echo "======================================="
 echo ""
 echo "This script symlinks ~/.copilot → $REPO_DIR"
