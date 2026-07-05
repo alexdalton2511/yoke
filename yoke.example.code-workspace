@@ -14,8 +14,18 @@
         }
     ],
     "settings": {
+        "files.exclude": {
+            "ide": true,
+            "logs": true,
+            "session-state": true,
+            "config.json": true,
+        },
         "search.exclude": {
-            "**/.worktrees/**/.git": true
+            "**/.worktrees/**/.git": true,
+            "ide": true,
+            "logs": true,
+            "session-state": true,
+            "config.json": true,
         },
         "chat.instructionsFilesLocations": {
             "./instructions": true // Required when ~/.copilot is a symbolic link to a shared location
