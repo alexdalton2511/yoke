@@ -7,6 +7,10 @@ description: Build and sharpen a project's domain model. Use when the user wants
 
 Actively build and sharpen the project's domain model as you design. This is the *active* discipline — challenging terms, inventing edge-case scenarios, and writing the glossary and decisions down the moment they crystallise. (Merely *reading* `CONTEXT.md` for vocabulary is not this skill — that's a one-line habit any skill can do. This skill is for when you're changing the model, not just consuming it.)
 
+DO NOT implement any part of the plan. This skill is for domain modeling only. Implementation is done in other skills.
+
+DO create, update and maintain `CONTEXT.md` and `docs/adr/` files as you go.
+
 ## File structure
 
 Most repos have a single context:

@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Break a plan into independently-grabbable tickets using vertical slices (tracer bullets).
 
-When creating tickets, do so in `./docs/tickets/<JIRA-ID>-<ticket-title>.md` in the repo.
+When creating tickets, do so in `./.docs/tickets/<JIRA-ID>-<ticket-title>.md` in the repo.
 
 ## Process
 
@@ -62,9 +62,9 @@ Publish tickets in dependency order (blockers first) so you can reference real t
 
 ## Scope & Footprint
 * **Target Repositories:**
-  - [ ] `core-backend` (e.g., .NET API)
-  - [ ] `mobile-frontend` (e.g., Flutter App)
-  - [ ] `shared-contracts`
+  - `core-backend` (e.g., .NET API)
+  - `mobile-frontend` (e.g., Flutter App)
+  - `shared-contracts`
 
 ## What to build
 

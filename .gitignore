@@ -8,5 +8,5 @@ session-state/
 config.json
 
 ## Ephemeral
-.worktrees/
+.workspaces/
 .docs/

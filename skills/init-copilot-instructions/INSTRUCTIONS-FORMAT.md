@@ -1,12 +1,12 @@
-# CLAUDE.md Format
+# copilot-instructions.md Format
 
-`CLAUDE.md` is a project-specific context file placed at the repo root. It is auto-loaded by GitHub Copilot for every conversation in that workspace.
+`copilot-instructions.md` is a project-specific context file placed at the repo root. It is auto-loaded by GitHub Copilot for every conversation in that workspace.
 
 ## Purpose
 
-`CLAUDE.md` contains only what is **specific to this repository** — overrides and additions beyond what the common files already define. It is not a coding standards document. It is not a copy of `DOTNET.md` or `FLUTTER.md`.
+`copilot-instructions.md` contains only what is **specific to this repository** — overrides and additions beyond what the common files already define. It is not a coding standards document. It is not a copy of any instructions file.
 
-Before writing any section, ask: *"Is this already covered by `copilot-instructions.md`, `DOTNET.md`, or `FLUTTER.md`?"* If yes, omit it.
+Before writing any section, ask: *"Is this already covered by `copilot-instructions.md`, or any other `*.instructions.md` file? If yes, omit it.*
 
 ## Canonical Sections
 
@@ -92,6 +92,6 @@ Explicit restrictions on what Claude must not do without explicit permission in 
 
 - **No behaviour or tone rules** — those live in `copilot-instructions.md`
 - **No tech stack declarations** — those live in `copilot-instructions.md`
-- **No coding standards that match the defaults** — those live in `DOTNET.md` / `FLUTTER.md`
+- **No coding standards that match the defaults** — those live in `*.instructions.md` files
 - **No testing framework declarations** unless overriding the default (xUnit + Moq + AutoFixture / flutter_test + mocktail)
-- **Omit any section that would be empty** — a lean `CLAUDE.md` is a good `CLAUDE.md`
+- **Omit any section that would be empty** — a lean `copilot-instructions.md` is a good `copilot-instructions.md`
