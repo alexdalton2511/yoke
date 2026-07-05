@@ -1,6 +1,6 @@
 # Running local models
 
-The Yoke workspace contains a `docker-compose.yml` file that can be used to run local models for testing and development purposes. The [llama-swap](https://github.com/mostlygeek/llama-swap) project is used to run the models in a Docker container and hot-swap the models in memory without restarting the container.
+The Yoke workspace contains a `docker-compose.yml` file that can be used to run local models for testing and development purposes. The [llama-swap](https://github.com/mostlygeek/llama-swap) project is used to run the models in a Docker container and hot-swap the models in memory when selected from VSCode Copilot Chat.
 
 ## Configuring the models
 
@@ -18,7 +18,6 @@ hf auth login
 Run the following command, targeting your desired model, to warm the cache.
 
 ```bash
-hf download unsloth/Qwen3.6-35B-A3B-GGUF --include "*Q4_K_M*"
 hf download unsloth/Qwen3.6-35B-A3B-GGUF --include "*Q4_K_M*"
 ```
 

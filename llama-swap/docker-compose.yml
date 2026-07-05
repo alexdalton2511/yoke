@@ -14,5 +14,4 @@ services:
             - driver: nvidia
               count: all
               capabilities: [ gpu ]
-    user: 1000:1000
     restart: unless-stopped
