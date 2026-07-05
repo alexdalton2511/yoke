@@ -1,0 +1,32 @@
+models:
+  qwen3.6:
+    cmd: >
+      /usr/local/bin/llama-server
+      --port ${PORT}
+      -hf unsloth/Qwen3.6-35B-A3B-GGUF:Q4_K_M
+      --jinja
+      --ctx-size 131072
+      --temp 0.6
+      --top-p 0.95
+      --top-k 20
+      --min-p 0.00
+      --flash-attn on
+      --cache-type-k q8_0
+      --cache-type-v q8_0
+      --n-gpu-layers 99
+    ttl: 600
+
+  qwen3-coder:
+    cmd: >
+      /usr/local/bin/llama-server
+      --port ${PORT}
+      -hf unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q4_K_XL
+      --jinja
+      --ctx-size 131072
+      --temp 0.7
+      --top-p 0.80
+      --top-k 20
+      --min-p 0.00
+      --repeat-penalty 1.05
+      --n-gpu-layers 99
+    ttl: 600

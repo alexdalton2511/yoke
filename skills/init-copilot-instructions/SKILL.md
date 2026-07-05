@@ -1,21 +1,21 @@
 ---
-name: init-claude
-description: Generate a lean CLAUDE.md for a new repository by interviewing the developer. Produces only project-specific overrides and additions — never duplicates common standards. Use when initialising a new repo or when a repo is missing a CLAUDE.md.
+name: init-copilot-instructions
+description: Generate a lean copilot-instructions.md for a new repository by interviewing the developer. Produces only project-specific overrides and additions — never duplicates common standards. Use when initialising a new repo or when a repo is missing a copilot-instructions.md.
+disable-model-invocation: true
 ---
 
 ## What to do
 
-Interview the developer to gather the information needed to generate a `CLAUDE.md` for the target repository. Ask questions one at a time. Generate the file only after all answers are collected.
+Interview the developer to gather the information needed to generate a `.github/copilot-instructions.md` for the target repository. Ask questions one at a time. Generate the file only after all answers are collected.
 
 ## Before you start
 
-Read the following files from this directory to understand what must NOT appear in the generated `CLAUDE.md`:
+Read the following files from this directory to understand what must NOT appear in the generated `copilot-instructions.md`:
 
 - `../copilot-instructions.md` — global behaviour, context, tech constraints
-- `../DOTNET.md` — if the project is .NET
-- `../FLUTTER.md` — if the project is Flutter/Dart
+- `../instructions/**` - technology-specific coding standards and behaviour rules loaded into Copilot sessions on-demand
 
-Also read `CLAUDE-FORMAT.md` (adjacent to this file) for the canonical sections, rules, and format.
+Also read `INSTRUCTIONS-FORMAT.md` (adjacent to this file) for the canonical sections, rules, and format.
 
 ## Interview
 
@@ -33,7 +33,7 @@ Ask these questions one at a time. Wait for each answer before continuing.
 
 6. **Are there any sensitive areas that require extra care?** (e.g. financial calculations, auth, legal/compliance obligations) If yes, name the path and describe the risk.
 
-7. **Are there any repo-specific constraints?** Things Claude must not do without explicit permission in this repo — beyond the global rule that package dependencies always require a proposal first.
+7. **Are there any repo-specific constraints?** Things Copilot must not do without explicit permission in this repo — beyond the global rule that package dependencies always require a proposal first.
 
 8. **Are there any project-specific conventions** not covered by the standards in `DOTNET.md` or `FLUTTER.md`?
 
@@ -41,11 +41,11 @@ Ask these questions one at a time. Wait for each answer before continuing.
 
 - Only write a section if the interview answer justifies it. Omit empty sections.
 - Before writing any rule or constraint, check: is it already in `copilot-instructions.md`, `DOTNET.md`, or `FLUTTER.md`? If yes, discard it — do not write it.
-- Follow the format defined in `CLAUDE-FORMAT.md`.
-- The generated file must be lean. A `CLAUDE.md` with three sections is better than one with eight that duplicate common files.
+- Follow the format defined in `INSTRUCTIONS-FORMAT.md`.
+- The generated file must be lean. A `copilot-instructions.md` with three sections is better than one with eight that duplicate common files.
 
 ## When NOT to use this skill
 
-- To update an existing `CLAUDE.md` — edit it directly
+- To update an existing `copilot-instructions.md` — edit it directly
 - To populate `CONTEXT.md` — use the `grill-with-docs` skill
 - To create ADRs — use the `grill-with-docs` skill

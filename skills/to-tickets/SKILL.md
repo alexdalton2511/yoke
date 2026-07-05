@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Break a plan into independently-grabbable tickets using vertical slices (tracer bullets).
 
-When creating tickets, do so in `./docs/tickets/` in the repo.
+When creating tickets, do so in `./docs/tickets/<JIRA-ID>-<ticket-title>.md` in the repo.
 
 ## Process
 

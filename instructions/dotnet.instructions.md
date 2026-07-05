@@ -1,3 +1,8 @@
+---
+description: "Global dotnet instructions across all workspace services"
+applyTo: "**/*.{cs,csproj,sln}"
+---
+
 # C#/.NET Coding Standards
 
 ## Architecture

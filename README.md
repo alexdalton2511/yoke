@@ -1,10 +1,13 @@
 # Yoke
 
-Shared AI agent configuration — skills, instructions, and agents loaded automatically by GitHub Copilot via a symlink to `~/.copilot`.
+Yoke is a standing multi-repo planning environment that spawns scoped multi-repo implementation environments on demand.
+
+It also houses shared AI agent configuration — skills, instructions, and agents loaded automatically by GitHub Copilot via a symlink to `~/.copilot`.
 
 ## Contents
 
-- `copilot-instructions.md` — Global coding standards and behaviour rules loaded into every Copilot conversation
+- `copilot-instructions.md` — Global coding standards and behaviour rules loaded into every Copilot session
+- `instructions/` — Technology-specific coding standards and behaviour rules loaded into Copilot sessions on-demand
 - `skills/` — Custom skill definitions extending Copilot for project-specific workflows
 - `agents/` — Custom agent definitions
 - `scripts/` — Setup scripts for macOS and Windows
@@ -13,17 +16,16 @@ Shared AI agent configuration — skills, instructions, and agents loaded automa
 
 This repo is the single source of truth for coding standards. Standards defined here apply across all repositories unless a repo's `CLAUDE.md` explicitly overrides them.
 
-| File                      | Scope         | Purpose                                                                                                              |
-| ------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `copilot-instructions.md` | All repos     | Global behaviour rules, response style, and repo-context loading instructions loaded into every Copilot conversation |
-| `DOTNET.md`               | C#/.NET repos | Architecture patterns, language version, naming conventions, testing standards                                       |
-| `FLUTTER.md`              | Flutter repos | State management, code style, widget conventions, testing standards                                                  |
+| File                                   | Scope         | Purpose                                                                                                         |
+| -------------------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------- |
+| `copilot-instructions.md`              | All repos     | Global behaviour rules, response style, and repo-context loading instructions loaded into every Copilot session |
+| `/instructions/dotnet.instructions.md` | C#/.NET repos | Architecture patterns, language version, naming conventions, testing standards                                  |
 
-`copilot-instructions.md` tells Copilot when to read `DOTNET.md` and `FLUTTER.md` — it reads the relevant file on-demand when the task involves that technology. Individual repos should **not** duplicate these standards in their `CLAUDE.md`; they should only add project-specific overrides or additions.
+Individual repos should **not** duplicate these standards in their `copilot-instructions.md`; they should only add project-specific overrides or additions.
 
-**Rule:** if a standard belongs to all projects of a given technology, it lives here. If it's specific to one repo, it lives in that repo's `CLAUDE.md`.
+**Rule:** if a standard belongs to all projects of a given technology, it lives here. If it's specific to one repo, it lives in that repo's `copilot-instructions.md`.
 
-When creating a `CLAUDE.md` for a new repo, use the [`init-claude`](./skills/init-claude/SKILL.md) skill — it is aware of the common standards in this repo and will produce only the project-specific additions, avoiding duplication.
+When creating a `copilot-instructions.md` for a new repo, use the [`init-copilot-instructions`](./skills/init-copilot-instructions/SKILL.md) skill — it is aware of the common standards in this repo and will produce only the project-specific additions, avoiding duplication.
 
 ## Setup
 
@@ -75,14 +77,14 @@ Open a new VS Code Copilot chat — instructions from `copilot-instructions.md` 
 
 Each service repository maintains its own:
 
-| File             | Location  | Purpose                                                                  |
-| ---------------- | --------- | ------------------------------------------------------------------------ |
-| `CLAUDE.md`      | Repo root | Project-specific instructions (auto-loaded by Copilot)                   |
-| `CONTEXT.md`     | Repo root | Domain glossary — canonical terms and language                           |
-| `CONTEXT-MAP.md` | Repo root | Multi-context repos only — maps bounded contexts and their relationships |
-| `docs/adr/`      | Repo      | Architectural Decision Records                                           |
+| File                      | Location  | Purpose                                                                  |
+| ------------------------- | --------- | ------------------------------------------------------------------------ |
+| `copilot-instructions.md` | .github/  | Project-specific instructions (auto-loaded by Copilot)                   |
+| `CONTEXT.md`              | Repo root | Domain glossary — canonical terms and language                           |
+| `CONTEXT-MAP.md`          | Repo root | Multi-context repos only — maps bounded contexts and their relationships |
+| `docs/adr/`               | Repo      | Architectural Decision Records                                           |
 
-`CLAUDE.md` is auto-loaded when the repo is in your workspace. `CONTEXT.md` and ADRs are read on-demand per the instructions in `copilot-instructions.md`.
+`copilot-instructions.md` is auto-loaded when the repo is in your workspace. `CONTEXT.md` and ADRs are read on-demand per the instructions in `copilot-instructions.md`.
 
 ## Contributing
 

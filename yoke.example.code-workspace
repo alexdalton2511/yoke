@@ -1,0 +1,24 @@
+{
+    "folders": [
+        {
+            "name": "⚓ YOKE",
+            "path": "."
+        },
+        {
+            "name": "🔌 BACKEND",
+            "path": "../backend"
+        },
+        {
+            "name": "🖌️ FRONTEND",
+            "path": "../frontend"
+        }
+    ],
+    "settings": {
+        "search.exclude": {
+            "**/.worktrees/**/.git": true
+        },
+        "chat.instructionsFilesLocations": {
+            "./instructions": true // Required when ~/.copilot is a symbolic link to a shared location
+        }
+    }
+}

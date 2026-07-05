@@ -18,9 +18,3 @@ Before responding to any task, identify which workspace folder(s) are in scope a
 If a `CONTEXT-MAP.md` exists at the repo root instead of (or alongside) `CONTEXT.md`, the repo has multiple bounded contexts. Read the map to discover which contexts exist, where their individual `CONTEXT.md` files live, and how they relate to each other. Then read the specific context file(s) relevant to the current task.
 
 When making an architectural decision, or when `CONTEXT.md` is insufficient to answer a question, read the `docs/adr/` directory in the relevant workspace folder. Treat recorded ADRs as settled decisions — do not re-open or contradict them without explicit instruction.
-
-## Technology Context
-
-When the task involves Flutter/Dart code, read `./tech/FLUTTER.md` for coding standards.
-
-When the task involves C#/.NET code, read `./tech/DOTNET.md` for coding standards.
