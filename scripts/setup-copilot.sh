@@ -119,8 +119,14 @@ if [ -e "$COPILOT_DIR" ] || [ -L "$COPILOT_DIR" ]; then
     esac
 fi
 
-ln -s "$REPO_DIR" "$COPILOT_DIR"
-echo ""
-echo "✓ Symlink created: ~/.copilot → $REPO_DIR"
-echo ""
-echo "Verify with: ls -la ~/.copilot"
+read -rp "Create Copilot symlink ~/.copilot → $REPO_DIR? [y/N]: " setup_copilot
+if [[ "$setup_copilot" =~ ^[Yy]$ ]]; then
+    ln -s "$REPO_DIR" "$COPILOT_DIR"
+    echo ""
+    echo "✓ Symlink created: ~/.copilot → $REPO_DIR"
+    echo ""
+    echo "Verify with: ls -la ~/.copilot"
+else
+    echo ""
+    echo "Skipped Copilot symlink."
+fi

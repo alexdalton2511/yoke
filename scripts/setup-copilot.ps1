@@ -155,8 +155,15 @@ if (Test-Path $CopilotDir) {
     }
 }
 
-New-Item -ItemType SymbolicLink -Path $CopilotDir -Target $RepoDir | Out-Null
-Write-Host ""
-Write-Host "Symlink created: ~/.copilot -> $RepoDir" -ForegroundColor Green
-Write-Host ""
-Write-Host "Verify with: Get-Item ~/.copilot | Select-Object Target"
+$SetupCopilot = Read-Host "Create Copilot symlink ~/.copilot -> $RepoDir? [y/N]"
+if ($SetupCopilot -match '^[Yy]$') {
+    New-Item -ItemType SymbolicLink -Path $CopilotDir -Target $RepoDir | Out-Null
+    Write-Host ""
+    Write-Host "Symlink created: ~/.copilot -> $RepoDir" -ForegroundColor Green
+    Write-Host ""
+    Write-Host "Verify with: Get-Item ~/.copilot | Select-Object Target"
+}
+else {
+    Write-Host ""
+    Write-Host "Skipped Copilot symlink."
+}
