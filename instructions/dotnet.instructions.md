@@ -7,16 +7,12 @@ applyTo: "**/*.{cs,csproj,sln}"
 
 ## Architecture
 
-- Clean Architecture with strict layer dependencies (inner layers never reference outer): `Domain → Application → Infrastructure → Host (WebApi / Worker)`
+- Clean Architecture with strict layer dependencies (inner layers never reference outer): `Core → Application → Infrastructure → Host (Console / WebApi / Worker)`
 - DDD with bounded contexts
-- CQRS via MediatR: every application operation must go through a Command or Query handler; do not add logic directly in controllers or services outside the pipeline
-- FluentValidation: every command must have a corresponding `AbstractValidator<TRequest>`; validation logic lives in validators, not controllers or handlers
-- DTO / Domain Model separation: WebApi layer uses DTOs only; Application/Domain layers use domain models only; never expose domain models directly from controllers
-- 
 
 ## Language
 
-- .NET 8.0 (default — if the repo's `./.github/copilot-instructions.md` specifies a different version, that takes precedence)
+- .NET 9.0 (default — if the repo's `./.github/copilot-instructions.md` specifies a different version, that takes precedence)
 - File scoped namespaces
 - Nullable reference types enabled globally
 - Implicit usings enabled
@@ -32,7 +28,7 @@ Apply these conventions where the target .NET version supports them. Where a lan
 
 - Prefer `is` and `is not` syntax over `==` and `!=`
 - Follow MS recommendations for Best Practices for Comparing Strings in .NET
-- Prefer System.Json over Newtonsoft.Json
+- Prefer System.Text.Json over Newtonsoft.Json
 - Follow MS guidelines to decide which collection structure to use and when
 - Use `record` instead of `class` for models that do not consist of any logic and are purely for holding/transporting data (e.g. DTOs)
 - Use `{ init }` to achieve (shallow) immutability
