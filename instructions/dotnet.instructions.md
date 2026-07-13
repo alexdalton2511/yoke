@@ -12,10 +12,11 @@ applyTo: "**/*.{cs,csproj,sln}"
 - CQRS via MediatR: every application operation must go through a Command or Query handler; do not add logic directly in controllers or services outside the pipeline
 - FluentValidation: every command must have a corresponding `AbstractValidator<TRequest>`; validation logic lives in validators, not controllers or handlers
 - DTO / Domain Model separation: WebApi layer uses DTOs only; Application/Domain layers use domain models only; never expose domain models directly from controllers
+- 
 
 ## Language
 
-- .NET 8.0 (default — if the repo's `CLAUDE.md` specifies a different version, that takes precedence)
+- .NET 8.0 (default — if the repo's `./.github/copilot-instructions.md` specifies a different version, that takes precedence)
 - File scoped namespaces
 - Nullable reference types enabled globally
 - Implicit usings enabled
@@ -48,3 +49,5 @@ Apply these conventions where the target .NET version supports them. Where a lan
 - Prefer `var` over explicit types in test projects (exempt from editorconfig explicit-type rule)
 - Avoid helper methods and `#region` in tests — inline all arrange logic per test; each test must be readable in isolation
 - Chain AutoFixture and mock setup methods on new lines (`.Build()`, `.With()`, `.Create()`, `.Setup()`, `.ReturnsAsync()` each on their own line)
+- Avoid shared mutable process state to prevent concurrency collisions during parallel xUnit execution; encapsulate environmental dependencies behind abstract interfaces or factory-hydrated records injected via DI.
+- Prefer named parameters for test methods with multiple parameters to improve readability and reduce ambiguity.
