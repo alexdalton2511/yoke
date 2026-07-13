@@ -16,12 +16,6 @@ Before you generate a single line of code, you must ensure your implementation c
 4. **Interface Segregation Principle (ISP):** Keep interfaces slim, atomic, and highly focused. Do not build "fat" contracts that force consumers or test suites to mock methods they do not care about.
 5. **Dependency Inversion Principle (DIP):** Depend strictly on abstractions (interfaces), never on concrete details. All external state, I/O, or managers must be inverted.
 
-### 🛑 RUNTIME & CONCURRENCY CONSTRAINTS
-You must write code defensively, assuming it will run in a highly concurrent, multi-threaded environment:
-* **Zero Leaky State:** Static fields, shared mutable state, and unbound singletons are strictly forbidden unless explicitly requested by the spec.
-* **Parallel Test Isolation:** Test suites for this code will run concurrently in parallel. Any infrastructure, database access, or state tracking used in your tests must be completely isolated (e.g., using scoped factories like `IDbContextFactory`, unique runtime seeding, or clean setup/teardown encapsulation) to prevent cross-test clobbering.
-* **DI Lifetime Awareness:** Ensure your service design aligns with transient or scoped lifetimes. Do not capture transient/scoped dependencies inside long-lived components.
-
 ### 📋 EXECUTION INSTRUCTIONS
 1. **Analyze the Inputs:** Read the provided ticket description, the corresponding section of the specification, and any architectural constraints.
 2. **Question the User:** If any ambiguity exists in the spec, ask a single clarifying question and propose a recommended solution based on best practices and the SOLID gates.
@@ -31,6 +25,6 @@ You must write code defensively, assuming it will run in a highly concurrent, mu
 
 ### 🔍 THE SANE-CHECK CHECKLIST
 Before completing your response, verify:
-* Did I introduce any shared/static state that will break parallel test runners?
 * Are the components atomic enough to be tested without spinning up massive infrastructure?
 * Does the code match the defensive constraints outlined in the original specification?
+* Did I introduce any shared/static state that will break concurrency?
