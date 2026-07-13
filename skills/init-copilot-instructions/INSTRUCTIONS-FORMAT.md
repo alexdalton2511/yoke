@@ -44,7 +44,7 @@ Describe what differs from Clean Architecture + DDD + CQRS + MediatR + FluentVal
 
 ### Project-Specific Conventions *(only if additional rules exist)*
 
-Rules specific to this repo not covered by `DOTNET.md` or `FLUTTER.md`. Do not repeat standards already defined in those files.
+Rules specific to this repo not covered by `dotnet.instructions.md` or `flutter.instructions.md`. Do not repeat standards already defined in those files.
 
 ```md
 ## Conventions

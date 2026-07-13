@@ -35,12 +35,12 @@ Ask these questions one at a time. Wait for each answer before continuing.
 
 7. **Are there any repo-specific constraints?** Things Copilot must not do without explicit permission in this repo — beyond the global rule that package dependencies always require a proposal first.
 
-8. **Are there any project-specific conventions** not covered by the standards in `DOTNET.md` or `FLUTTER.md`?
+8. **Are there any project-specific conventions** not covered by the standards in `dotnet.instructions.md` or `flutter.instructions.md`?
 
 ## Generation rules
 
 - Only write a section if the interview answer justifies it. Omit empty sections.
-- Before writing any rule or constraint, check: is it already in `copilot-instructions.md`, `DOTNET.md`, or `FLUTTER.md`? If yes, discard it — do not write it.
+- Before writing any rule or constraint, check: is it already in `copilot-instructions.md`, `dotnet.instructions.md`, or `flutter.instructions.md`? If yes, discard it — do not write it.
 - Follow the format defined in `INSTRUCTIONS-FORMAT.md`.
 - The generated file must be lean. A `copilot-instructions.md` with three sections is better than one with eight that duplicate common files.
 
