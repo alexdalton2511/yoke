@@ -102,3 +102,8 @@ What happens:
 4. Choose whether to delete the associated branch.
 
 If the worktree has modified or untracked files, the task lists them and asks before forcing removal.
+
+## 📝 Resources
+
+- [Matt Pocock Skills](https://github.com/mattpocock/skills)
+- [llama-swap](https://github.com/mostlygeek/llama-swap)
