@@ -1,5 +1,5 @@
 ## Local configuration
-yoke.code-workspace
+main.code-workspace
 
 ## Copilot cache
 ide/
@@ -8,5 +8,5 @@ session-state/
 config.json
 
 ## Ephemeral
-.workspaces/
+.worktrees/
 .docs/
