@@ -1,6 +1,6 @@
 ---
 name: architect-spec
-description: Architectural specification skill. Use to create or modify a specification file for a feature or component. Helps to flesh out implementation detail and improve the quality of the codebase.
+description: Architectural specification skill. Use to create or modify a specification file for a feature or component following SOLID principles. Helps to flesh out implementation detail and improve the quality of the codebase.
 disable-model-invocation: true
 ---
 
