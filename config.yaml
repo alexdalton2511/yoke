@@ -1,15 +1,16 @@
-healthCheckTimeout: 300 
+host: 127.0.0.1
+port: 8080
+healthCheckTimeout: 300
 
 models:
   qwen3.6:
-    proxy: "http://127.0.0.1:${PORT}"
     cmd: >-
       /usr/local/bin/llama-server
       --host 127.0.0.1
       --port ${PORT}
       -m /root/.cache/huggingface/hub/models--unsloth--Qwen3.6-35B-A3B-GGUF/snapshots/a483e9e6cbd595906af30beda3187c2663a1118c/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf
-      --jinja
       --ctx-size 65536
+      --jinja
       --temp 0.6
       --top-p 0.95
       --top-k 20
@@ -19,18 +20,20 @@ models:
       --cache-type-v q8_0
     ttl: 600
 
-  qwen3-coder:
-    proxy: "http://127.0.0.1:${PORT}"
+  qwen3.6-mtp:
     cmd: >-
       /usr/local/bin/llama-server
       --host 127.0.0.1
       --port ${PORT}
-      -m /root/.cache/huggingface/hub/models--unsloth--Qwen3-Coder-30B-A3B-Instruct-GGUF/snapshots/b17cb02dd882d5b6ab62fc777ad2995f19668350/Qwen3-Coder-30B-A3B-Instruct-UD-Q4_K_XL.gguf
-      --jinja
+      -m /root/.cache/huggingface/hub/models--unsloth--Qwen3.6-35B-A3B-MTP-GGUF/snapshots/5bc3e238d916f48a861bac2f8a1990a0e9b7e98d/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf
       --ctx-size 65536
-      --temp 0.7
-      --top-p 0.80
+      --jinja
+      --temp 1.0
+      --top-p 0.95
       --top-k 20
       --min-p 0.00
-      --repeat-penalty 1.05
+      --flash-attn on
+      --cache-type-k q8_0
+      --cache-type-v q8_0
     ttl: 600
+    

@@ -1,0 +1,40 @@
+services:
+  unsloth:
+    image: unsloth/unsloth:latest
+    container_name: unsloth
+    ports:
+      - "8080:8000"
+      - "8888:8888"
+    volumes:
+      - ~/.cache/huggingface:/workspace/cache/huggingface
+      - ~/.cache/unsloth:/workspace/work
+    environment:
+      - JUPYTER_PASSWORD=password
+      - HF_HOME=/workspace/cache/huggingface
+      - HF_XET_HIGH_PERFORMANCE=0
+      - UNSLOTH_STABLE_DOWNLOADS=1
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [ gpu ]
+    restart: unless-stopped
+
+  llama-swap:
+    image: ghcr.io/mostlygeek/llama-swap:unified-cuda
+    container_name: llama-swap
+    ports:
+      - "8080:8080"
+    volumes:
+      - ~/.cache/huggingface:/root/.cache/huggingface
+      - ./config.yaml:/etc/llama-swap/config/config.yaml
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [ gpu ]
+    restart: unless-stopped
