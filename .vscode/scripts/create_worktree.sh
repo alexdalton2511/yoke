@@ -48,7 +48,7 @@ while true; do
 done
 
 # Prompt for branch prefix
-PREFIX_OPTIONS=("feature/" "fix/" "release/" "chore/" "docs/" "(none)")
+PREFIX_OPTIONS=("feature/" "refactor/" "fix/" "release/" "chore/" "docs/" "(none)")
 echo ""
 echo "${BOLD}${CYAN}🏷️  Select branch prefix:${RESET}"
 for i in "${!PREFIX_OPTIONS[@]}"; do
