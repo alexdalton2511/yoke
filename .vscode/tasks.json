@@ -2,7 +2,7 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "Git: Create Worktree from File (Abstracted)",
+            "label": "Git: Create Worktree from File",
             "type": "shell",
             "command": "/usr/bin/env",
             "args": [
@@ -10,8 +10,7 @@
                 "${userHome}/.config/Code/User/scripts/create_worktree.sh",
                 "${workspaceFolder}",
                 "${fileBasenameNoExtension}",
-                "${input:branchPrefix}",
-                // Add as many relative file or directory paths as you want below to copy:
+                // Items to copy over (relative to the discovered repo root)
                 "docs/specs",
                 "docs/tickets"
             ],
@@ -21,22 +20,23 @@
                 "panel": "new",
                 "focus": true
             }
+        },
+        {
+            "label": "Git: Remove Worktree",
+            "type": "shell",
+            "command": "/usr/bin/env",
+            "args": [
+                "bash",
+                "${workspaceFolder}/.vscode/scripts/remove_worktree.sh",
+                "${workspaceFolder}"
+            ],
+            "problemMatcher": [],
+            "presentation": {
+                "reveal": "always",
+                "panel": "new",
+                "focus": true
+            }
         }
     ],
-    "inputs": [
-        {
-            "id": "branchPrefix",
-            "type": "pickString",
-            "description": "Select the branch prefix:",
-            "options": [
-                "feature/",
-                "refactor/",
-                "fix/",
-                "release/",
-                "chore/",
-                "docs/"
-            ],
-            "default": "feature/"
-        }
-    ]
+    "inputs": []
 }
