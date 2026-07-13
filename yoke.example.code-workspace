@@ -28,7 +28,7 @@
             "config.json": true,
         },
         "chat.instructionsFilesLocations": {
-            "./instructions": true // Required when ~/.copilot is a symbolic link to a shared location
+            "./instructions": true
         }
     }
 }
