@@ -45,9 +45,11 @@ if ($SetupVsCode -match '^[Yy]$') {
     }
 
     $SourceCreateWorktree = Join-Path $RepoDir ".vscode\scripts\create_worktree.sh"
+    $SourceRemoveWorktree = Join-Path $RepoDir ".vscode\scripts\remove_worktree.sh"
     $SourceTasks = Join-Path $RepoDir ".vscode\tasks.json"
 
     Symlink-VscodeFile $SourceCreateWorktree (Join-Path $VsCodeScriptsDir "create_worktree.sh")
+    Symlink-VscodeFile $SourceRemoveWorktree (Join-Path $VsCodeScriptsDir "remove_worktree.sh")
     Symlink-VscodeFile $SourceTasks (Join-Path $VsCodeUserDir "tasks.json")
 
     Write-Host ""

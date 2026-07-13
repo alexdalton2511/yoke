@@ -58,6 +58,7 @@ if [[ "$setup_vscode" =~ ^[Yy]$ ]]; then
         }
 
         symlink_vscode_file "$REPO_DIR/.vscode/scripts/create_worktree.sh" "$VSCODE_USER_DIR/scripts/create_worktree.sh"
+        symlink_vscode_file "$REPO_DIR/.vscode/scripts/remove_worktree.sh" "$VSCODE_USER_DIR/scripts/remove_worktree.sh"
         symlink_vscode_file "$REPO_DIR/.vscode/tasks.json" "$VSCODE_USER_DIR/tasks.json"
 
         echo ""

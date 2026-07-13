@@ -27,7 +27,7 @@
             "command": "/usr/bin/env",
             "args": [
                 "bash",
-                "${workspaceFolder}/.vscode/scripts/remove_worktree.sh",
+                "${userHome}/.config/Code/User/scripts/remove_worktree.sh",
                 "${workspaceFolder}"
             ],
             "problemMatcher": [],
