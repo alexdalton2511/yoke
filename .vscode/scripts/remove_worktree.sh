@@ -134,7 +134,9 @@ if ! git -C "$TARGET_REPO" worktree remove "$TARGET_PATH" 2>/tmp/worktree_remove
     fi
 fi
 
-git -C "$TARGET_REPO" worktree remove "$FORCE_FLAG" "$TARGET_PATH"
+if [ -n "$FORCE_FLAG" ]; then
+    git -C "$TARGET_REPO" worktree remove "$FORCE_FLAG" "$TARGET_PATH"
+fi
 
 if [[ "$DELETE_BRANCH" =~ ^[Yy]$ ]]; then
     echo "  ${GREEN}🌿 Deleting branch '${TARGET_BRANCH}'...${RESET}"
