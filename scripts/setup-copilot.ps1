@@ -7,10 +7,15 @@ if (-not $RepoDir) {
 }
 $CopilotDir = Join-Path $env:USERPROFILE ".copilot"
 
-Write-Host "EGL Agentic Workflows - Copilot Setup" -ForegroundColor Cyan
+$Items = @("skills", "instructions", "copilot-instructions.md")
+
+Write-Host "Yoke Agentic Workflows - Copilot Setup" -ForegroundColor Cyan
 Write-Host "=======================================" -ForegroundColor Cyan
 Write-Host ""
-Write-Host "This script symlinks ~/.copilot -> $RepoDir"
+Write-Host "This script creates the following symlinks inside ~/.copilot:"
+foreach ($item in $Items) {
+    Write-Host "  - $item → $RepoDir\$item"
+}
 Write-Host ""
 
 # Check if Developer Mode is enabled (required for symlinks without admin)
@@ -37,133 +42,79 @@ if (-not $DevMode -and -not $IsAdmin) {
     exit 1
 }
 
-# Check if symlink already points to this repo
-if (Test-Path $CopilotDir) {
-    $Item = Get-Item $CopilotDir -Force
-    if ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-        $Target = $Item.Target
-        if ($Target -eq $RepoDir) {
-            Write-Host "Already points to this repo. Nothing to do." -ForegroundColor Green
-            exit 0
-        }
-        Write-Host "~/.copilot is a symlink pointing to: $Target"
-        Write-Host ""
-    }
-}
-
-if (Test-Path $CopilotDir) {
-    Write-Host "~/.copilot already exists."
-    Write-Host ""
-    Write-Host "Choose an option:"
-    Write-Host "  1) Backup and replace - move ~/.copilot to ~/.copilot.bak and create symlink"
-    Write-Host "  2) Migrate content - migrate your files into this repo, create symlink, then exit"
-    Write-Host "  3) Exit - abort with no changes"
-    Write-Host ""
-    $Choice = Read-Host "Enter choice [1/2/3]"
-
-    switch ($Choice) {
-        "1" {
-            $BackupDir = Join-Path $env:USERPROFILE ".copilot.bak"
-            if (Test-Path $BackupDir) {
-                $Timestamp = Get-Date -Format "yyyyMMddHHmmss"
-                $BackupDir = Join-Path $env:USERPROFILE ".copilot.bak.$Timestamp"
-            }
-            Write-Host ""
-            Write-Host "Moving ~/.copilot -> $BackupDir"
-            Move-Item -Path $CopilotDir -Destination $BackupDir -Force
-            Write-Host "Backup created at: $BackupDir" -ForegroundColor Green
-        }
-        "2" {
-            Write-Host ""
-            Write-Host "Migrating content from ~/.copilot into this repo..." -ForegroundColor Yellow
-            Write-Host ""
-
-            $Migrated = 0
-
-            # Migrate skills
-            $SkillsSource = Join-Path $CopilotDir "skills"
-            $SkillsDest = Join-Path $RepoDir "skills"
-            if (Test-Path $SkillsSource) {
-                Get-ChildItem -Path $SkillsSource -Directory | ForEach-Object {
-                    $DestDir = Join-Path $SkillsDest $_.Name
-                    if (Test-Path $DestDir) {
-                        Write-Host "  SKIP (already exists): skills/$($_.Name)"
-                    }
-                    else {
-                        Copy-Item -Recurse -Path $_.FullName -Destination $DestDir
-                        Write-Host "  COPIED: skills/$($_.Name)"
-                        $Migrated++
-                    }
-                }
-            }
-
-            # Migrate agents
-            $AgentsSource = Join-Path $CopilotDir "agents"
-            $AgentsDest = Join-Path $RepoDir "agents"
-            if (Test-Path $AgentsSource) {
-                if (-not (Test-Path $AgentsDest)) { New-Item -ItemType Directory -Path $AgentsDest | Out-Null }
-                Get-ChildItem -Path $AgentsSource -File | ForEach-Object {
-                    $DestFile = Join-Path $AgentsDest $_.Name
-                    if (Test-Path $DestFile) {
-                        Write-Host "  SKIP (already exists): agents/$($_.Name)"
-                    }
-                    else {
-                        Copy-Item -Path $_.FullName -Destination $DestFile
-                        Write-Host "  COPIED: agents/$($_.Name)"
-                        $Migrated++
-                    }
-                }
-            }
-
-            # Migrate ide directory
-            $IdeSource = Join-Path $CopilotDir "ide"
-            $IdeDest = Join-Path $RepoDir "ide"
-            if (Test-Path $IdeSource) {
-                if (Test-Path $IdeDest) {
-                    Write-Host "  SKIP (already exists): ide/"
-                }
-                else {
-                    Copy-Item -Recurse -Path $IdeSource -Destination $IdeDest
-                    Write-Host "  COPIED: ide/"
-                    $Migrated++
-                }
-            }
-
-            Write-Host ""
-            if ($Migrated -gt 0) {
-                Write-Host "Migrated $Migrated item(s). Review with: git status" -ForegroundColor Green
-                Write-Host "Commit on a branch and open a PR to share with the team."
+function Ensure-CopilotDir {
+    if (Test-Path $CopilotDir) {
+        $Item = Get-Item $CopilotDir -Force
+        if ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            $Target = $Item.Target
+            if ($Target -eq $RepoDir) {
+                Write-Host "~/.copilot is currently symlinked to this repo. Converting to managed directory..."
+                Remove-Item $CopilotDir -Force
+                New-Item -ItemType Directory -Path $CopilotDir | Out-Null
             }
             else {
-                Write-Host "Nothing new to migrate."
+                Write-Host "ERROR: ~/.copilot is a symlink to: $Target" -ForegroundColor Red
+                Write-Host "Remove it manually and re-run this script."
+                exit 1
             }
-
-            Write-Host ""
-            Write-Host "Now replacing ~/.copilot with symlink..."
-            $BackupDir = Join-Path $env:USERPROFILE ".copilot.bak"
-            if (Test-Path $BackupDir) {
-                $Timestamp = Get-Date -Format "yyyyMMddHHmmss"
-                $BackupDir = Join-Path $env:USERPROFILE ".copilot.bak.$Timestamp"
-            }
-            Move-Item -Path $CopilotDir -Destination $BackupDir -Force
-            Write-Host "Original backed up to: $BackupDir" -ForegroundColor Green
         }
-        default {
-            Write-Host "Exiting without changes."
-            exit 0
+        elseif (-not $Item.PSIsContainer) {
+            Write-Host "ERROR: ~/.copilot exists but is not a directory." -ForegroundColor Red
+            Write-Host "Remove it manually and re-run this script."
+            exit 1
         }
+    }
+    else {
+        New-Item -ItemType Directory -Path $CopilotDir | Out-Null
     }
 }
 
-$SetupCopilot = Read-Host "Create Copilot symlink ~/.copilot -> $RepoDir? [y/N]"
-if ($SetupCopilot -match '^[Yy]$') {
-    New-Item -ItemType SymbolicLink -Path $CopilotDir -Target $RepoDir | Out-Null
-    Write-Host ""
-    Write-Host "Symlink created: ~/.copilot -> $RepoDir" -ForegroundColor Green
-    Write-Host ""
-    Write-Host "Verify with: Get-Item ~/.copilot | Select-Object Target"
+function Backup-Item($Name) {
+    $Source = Join-Path $CopilotDir $Name
+    $Backup = Join-Path $CopilotDir "$Name.bak"
+    if (Test-Path $Backup) {
+        $Timestamp = Get-Date -Format "yyyyMMddHHmmss"
+        $Backup = Join-Path $CopilotDir "$Name.bak.$Timestamp"
+    }
+    Move-Item -Path $Source -Destination $Backup -Force
+    Write-Host "  Backed up existing $Name → $Backup"
 }
-else {
-    Write-Host ""
-    Write-Host "Skipped Copilot symlink."
+
+function Link-Item($Name) {
+    $Target = Join-Path $RepoDir $Name
+    $Link = Join-Path $CopilotDir $Name
+
+    if (Test-Path $Link) {
+        $Item = Get-Item $Link -Force
+        if ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            if ($Item.Target -eq $Target) {
+                Write-Host "  ✓ $Name already symlinked correctly" -ForegroundColor Green
+                return
+            }
+            Write-Host "  $Name is symlinked elsewhere; replacing..."
+            Remove-Item $Link -Force
+        }
+        else {
+            Backup-Item $Name
+        }
+    }
+
+    New-Item -ItemType SymbolicLink -Path $Link -Target $Target | Out-Null
+    Write-Host "  ✓ Symlinked $Name → $Target" -ForegroundColor Green
 }
+
+$SetupCopilot = Read-Host "Create/update Copilot symlinks in ~/.copilot? [y/N]"
+if ($SetupCopilot -notmatch '^[Yy]$') {
+    Write-Host ""
+    Write-Host "Skipped Copilot setup."
+    exit 0
+}
+
+Ensure-CopilotDir
+
+foreach ($item in $Items) {
+    Link-Item $item
+}
+
+Write-Host ""
+Write-Host "Done. Verify with: Get-ChildItem ~/.copilot"

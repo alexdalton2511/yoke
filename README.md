@@ -10,7 +10,7 @@ The name is a reference to the multi-repo workspace harness it sits on top of: a
 
 ## 🚀 What It Actually Contains
 
-- **Copilot configuration** — `copilot-instructions.md` and the [`instructions/`](./instructions) and [`skills/`](./skills) folders that GitHub Copilot loads via a symlink to `~/.copilot`.
+- **Copilot configuration** — `copilot-instructions.md` and the [`instructions/`](./instructions) and [`skills/`](./skills) folders that GitHub Copilot loads via symlinks inside `~/.copilot`.
 - **VS Code automation** — shared tasks, scripts, and setup helpers under [`scripts/`](./scripts).
 - **Git worktree helpers** — `Git: Create Worktree from File` and `Git: Remove Worktree` tasks that manage scoped branches + worktrees across sibling repositories.
 - **Local model hosting** — a [`docker-compose.yml`](./docker-compose.yml) running [llama-swap](https://github.com/mostlygeek/llama-swap) plus a [`config.yaml`](./config.yaml) for model selection.
@@ -22,10 +22,10 @@ The name is a reference to the multi-repo workspace harness it sits on top of: a
 
 There are two setup scripts. Run the ones you need:
 
-| Script                                                                                                | What It Does                                                                                   | Heads Up                                                                 |
-| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| [`setup-copilot.sh`](./scripts/setup-copilot.sh) / [`setup-copilot.ps1`](./scripts/setup-copilot.ps1) | Symlinks `~/.copilot` to this repo so GitHub Copilot loads your custom skills and instructions | Replaces or backs up any existing `~/.copilot`. Read the script first.   |
-| [`setup-vsc.sh`](./scripts/setup-vsc.sh) / [`setup-vsc.ps1`](./scripts/setup-vsc.ps1)                 | Symlinks `~/.config/Code/User/tasks.json` and `~/.config/Code/User/scripts` to this repo       | Behavior depends on what the script currently configures; read it first. |
+| Script                                                                                                | What It Does                                                                                                   | Heads Up                                                                 |
+| ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| [`setup-copilot.sh`](./scripts/setup-copilot.sh) / [`setup-copilot.ps1`](./scripts/setup-copilot.ps1) | Symlinks `~/.copilot/skills`, `~/.copilot/instructions`, and `~/.copilot/copilot-instructions.md` to this repo | Backs up any existing files with those names. Read the script first.     |
+| [`setup-vsc.sh`](./scripts/setup-vsc.sh) / [`setup-vsc.ps1`](./scripts/setup-vsc.ps1)                 | Symlinks `~/.config/Code/User/tasks.json` and `~/.config/Code/User/scripts` to this repo                       | Behavior depends on what the script currently configures; read it first. |
 
 Prerequisites:
 
@@ -55,7 +55,7 @@ chmod +x scripts/setup-copilot.sh scripts/setup-vsc.sh
 .\scripts\setup-vsc.ps1
 ```
 
-`setup-copilot` checks for an existing `~/.copilot`, lets you back it up or migrate, then creates the symlink.
+`setup-copilot` ensures `~/.copilot` exists, then symlinks the skills folder, instructions folder, and root copilot instructions file from this repo. Existing files at those paths are backed up.
 
 Verify it:
 
@@ -64,7 +64,7 @@ Verify it:
 ls -la ~/.copilot
 
 # Windows
-Get-Item ~/.copilot | Select-Object Target
+Get-ChildItem ~/.copilot
 ```
 
 Then restart VS Code and open a Copilot chat. Your custom instructions should now be in context.
