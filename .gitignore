@@ -1,12 +1,2 @@
 ## Local configuration
 main.code-workspace
-
-## Copilot cache
-ide/
-logs/
-session-state/
-config.json
-
-## Ephemeral
-.worktrees/
-.docs/
