@@ -26,9 +26,6 @@
             "logs": true,
             "session-state": true,
             "config.json": true,
-        },
-        "chat.instructionsFilesLocations": {
-            "./instructions": true
         }
     }
 }

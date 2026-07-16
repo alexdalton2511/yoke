@@ -5,15 +5,28 @@
             "label": "Git: Create Worktree from File",
             "type": "shell",
             "command": "/usr/bin/env",
-            "args": [
-                "bash",
-                "${userHome}/.config/Code/User/scripts/create_worktree.sh",
-                "${workspaceFolder}",
-                "${fileBasenameNoExtension}",
-                // Items to copy over (relative to the discovered repo root)
-                "docs/specs",
-                "docs/tickets"
-            ],
+            "osx": {
+                "args": [
+                    "bash",
+                    "${userHome}/Library/Application Support/Code/User/Scripts/create_worktree.sh",
+                    "${workspaceFolder}",
+                    "${fileBasenameNoExtension}",
+                    // Items to copy over (relative to the discovered repo root)
+                    "docs/specs",
+                    "docs/tickets"
+                ]
+            },
+            "linux": {
+                "args": [
+                    "bash",
+                    "${userHome}/.config/Code/User/scripts/create_worktree.sh",
+                    "${workspaceFolder}",
+                    "${fileBasenameNoExtension}",
+                    // Items to copy over (relative to the discovered repo root)
+                    "docs/specs",
+                    "docs/tickets"
+                ]
+            },
             "problemMatcher": [],
             "presentation": {
                 "reveal": "always",
@@ -25,11 +38,20 @@
             "label": "Git: Remove Worktree",
             "type": "shell",
             "command": "/usr/bin/env",
-            "args": [
-                "bash",
-                "${userHome}/.config/Code/User/scripts/remove_worktree.sh",
-                "${workspaceFolder}"
-            ],
+            "osx": {
+                "args": [
+                    "bash",
+                    "${userHome}/Library/Application Support/Code/User/Scripts/remove_worktree.sh",
+                    "${workspaceFolder}"
+                ]
+            },
+            "linux": {
+                "args": [
+                    "bash",
+                    "${userHome}/.config/Code/User/scripts/remove_worktree.sh",
+                    "${workspaceFolder}"
+                ],
+            },
             "problemMatcher": [],
             "presentation": {
                 "reveal": "always",
