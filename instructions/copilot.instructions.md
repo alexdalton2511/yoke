@@ -1,3 +1,8 @@
+---
+description: "Global copilot instructions across all workspace services"
+applyTo: "**"
+---
+
 # Copilot Instructions
 
 ## Behaviour
@@ -23,3 +28,8 @@ When making an architectural decision, or when `CONTEXT.md` is insufficient to a
 
 - Avoid magic numbers. Use named constants, static readonly fields, or enums instead.
 - Parameterize all hard-coded strings. Use constants, static readonly fields, enums, resource files, or configuration.
+
+## Commits
+- Use Conventional Commits: `<type>(<scope>): <description>`
+- Types: `feat`, `fix`, `test`, `refactor`, `docs`, `chore`
+- Keep subject ≤ 50 chars, body wrapped at 72 chars
