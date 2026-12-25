@@ -20,7 +20,7 @@ Execute the spec's vertical slices in dependency order on the active feature bra
    - Resolved `exploration.md` path (no repository re-exploration).
    - `GLOSSARY.md` + only relevant `docs/adr/` paths.
    - Target touch set + verification commands.
-3. **Execute Slice**: Run `implement-unit` through Red → Green TDD, full verification, and atomic Conventional Commit checkpoint on the feature branch. Close or update the corresponding ticket if tracker-backed.
+3. **Execute Slice (Delegated)**: Spawn a fresh-context `self` subagent with the **Unit Context Pack** to run `implement-unit` through Red → Green TDD, full verification, and an atomic Conventional Commit checkpoint. Run dependent slices sequentially in the active feature branch (`workspace: "inherit"`); for independent parallel tracks, isolate each worker (`workspace: "share"`) and integrate each green commit back onto the feature branch before unblocking dependents. Close or update the corresponding ticket if tracker-backed.
 4. **Sync Model & Context**: Keep `GLOSSARY.md`, `docs/adr/`, and `exploration.md` (overwrite in place) updated if a slice surfaces new domain terms or constraints. Update `sprint-state.md` after each slice commit.
 5. **Mid-Flight Scope Changes**: If the user introduces changes mid-phase, evaluate impact against completed and remaining slices in `sprint-state.md`, propose how to adapt (update pending slices, rework affected slice, or return to `refine` — options + **Preferred**), and update `docs/specs/<slug>.md` + `exploration.md` before continuing.
 

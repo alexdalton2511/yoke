@@ -15,7 +15,7 @@ Clarify scope, domain terms, constraints, and seams up front, capturing reposito
 ## Process
 
 1. **Intake**: Receive user brief. Identify domain terms, unknown seams, and blast radius.
-2. **Bounded Exploration Brief**: If `exploration.md` is missing or stale for the affected area, perform targeted reads to map relevant modules, public seams, conventions, and verification commands. Write or overwrite `exploration.md` (`≤120` lines; overwrite sections in place rather than appending logs) in session scratch using four headings:
+2. **Bounded Exploration Brief**: If `exploration.md` is missing or stale for the affected area, delegate broad or multi-module exploration to parallel read-only `research` subagents (keep narrow single-file lookups inline) to map relevant modules, public seams, conventions, and verification commands. Synthesize into `exploration.md` (`≤120` lines; overwrite sections in place rather than appending logs) in session scratch using four headings:
    - `## Modules & Entrypoints`
    - `## Public Seams & Prior Art`
    - `## Invariants & Constraints`

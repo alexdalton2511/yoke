@@ -5,7 +5,7 @@ description: "Shared primitive: Execute one bounded work unit (vertical slice, b
 
 # Implement Unit
 
-Execute a single bounded work unit from an explicit **Unit Context Pack** without broad codebase re-exploration.
+Execute a single bounded work unit from an explicit **Unit Context Pack** without broad codebase re-exploration. Typically executed by a fresh-context subagent returning only the commit SHA, verification summary, and any model/exploration updates so heavy file reads and test logs stay out of the coordinator context.
 
 ## Unit Context Pack (Load at Start)
 

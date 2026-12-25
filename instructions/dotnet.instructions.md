@@ -6,7 +6,7 @@ applyTo: "**/*.{cs,csproj,sln}"
 # .NET Backend API & Global Coding Standards
 
 ## Project Structure & Layer Responsibilities
-- **`Core` (Domain & Ports):** Rich domain models (permitting BSON/MongoDB mapping attributes), Aggregates, Value Objects, pure domain services, and port interfaces (`IRepository`, external client abstractions). Zero outward dependencies.
+- **`Core` (Domain & Ports):** Persistence-ignorant Rich Domain Models, Aggregates, Value Objects, pure domain services, and port interfaces (`IRepository`, external client abstractions). Keep BSON/MongoDB conventions and class maps in `Integrations`. Zero outward dependencies.
 - **`Integrations` (Adapters):** External implementations—MongoDB repositories, Typed HTTP Clients (**Anti-Corruption Layer**), messaging/outbox adapters. Exposes composition-root extensions (e.g., `AddInfrastructureServices`).
 - **`WebAPI` (Host / VSA):** **Vertical Slice Architecture (VSA)** using **FastEndpoints** (**REPR** pattern: Request, Endpoint, Response, FluentValidation `Validator`). Use-case orchestration lives directly in `HandleAsync` (no Mediator).
 - **`Worker` (Background Host):** `BackgroundService` hosts for reactive out-of-band processing (**Change Stream Workers**, **Outbox Relays**, scheduled jobs).

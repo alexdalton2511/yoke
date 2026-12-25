@@ -18,6 +18,8 @@ If a `GLOSSARY-MAP.md` exists at the repo root instead of (or alongside) `GLOSSA
 
 When making an architectural decision, or when `GLOSSARY.md` is insufficient to answer a question, read the `docs/adr/` directory in the relevant workspace folder. Treat recorded ADRs as settled decisions — do not re-open or contradict them without explicit instruction.
 
+Before reading, editing, or reviewing stack-specific code, load the matching language standards directly if they are not already in context: read [flutter.md](./flutter.md) when working with Dart/Flutter (`pubspec.yaml` or `*.dart`), and read [dotnet.md](./dotnet.md) when working with .NET (`*.sln`, `*.slnx`, `*.csproj`, or `*.cs`).
+
 Only offer to create an ADR when all three are true:
 
 1. **Hard to reverse**: the cost of changing your mind later is meaningful

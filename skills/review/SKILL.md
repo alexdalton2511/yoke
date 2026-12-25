@@ -16,11 +16,12 @@ Three-axis diff review comparing `HEAD` against a fixed base ref, keeping axes s
 
 1. **Pin Diff & Sources**:
    - Confirm `<base>` resolves (`git rev-parse <base>`) and verify `git diff <base>...HEAD` is non-empty (fail fast on bad ref or empty diff).
+   - Explicitly load matching language standards (`rules/*.md` / `instructions/*`, including glob-triggered plugin rules for touched file extensions) so rules are in context even after compaction.
    - Resolve originating spec or ticket. If outside `sprint` and none is found, ask the user; if confirmed absent, mark **Spec & DoD** skipped.
-2. **Evaluate Three Independent Axes** (ground strictly in diff + context pointers; forbid broad repository re-exploration):
-   - **Standards & Smells**: Check diff against documented repo coding standards, `GLOSSARY.md` vocabulary, and [smells.md](./references/smells.md). Distinguish hard standard violations from judgement calls; documented repo standards override baseline smells; skip linter/formatter-enforced items.
-   - **Spec & DoD**: Check diff against spec/ticket requirements, agreed public seams, ACs, and DoD (missing or partial requirements, unrequested behavior/scope creep, wrong behavior). Quote spec lines for each finding.
-   - **Arch & Cyber**: Check diff against `docs/adr/`, layer/dependency direction, and security boundaries (AuthN/AuthZ, input validation, injection/traversal surfaces, PII/secrets/logging safety).
+2. **Evaluate Three Independent Axes (Parallel Fresh-Context Subagents)**: Dispatch three parallel read-only `research` subagents — one per axis — passing `<base>...HEAD`, `exploration.md`, and axis-specific pointers (each subagent explicitly loads matching language rules for touched extensions; forbid broad repo re-exploration):
+   - **Standards & Smells Reviewer**: Checks diff against documented repo coding standards, `GLOSSARY.md` vocabulary, and [smells.md](./references/smells.md), including relocated complexity (imperative state machines or parameter-threaded micro-helpers moved into ViewModels instead of simplified into **Rich Domain Models**). Distinguishes hard standard violations from judgement calls; documented repo standards override baseline smells; skips linter/formatter-enforced items.
+   - **Spec & DoD Reviewer**: Checks diff against spec/ticket requirements, agreed public seams, ACs, and DoD (missing or partial requirements, unrequested behavior/scope creep, wrong behavior). Quotes spec lines for each finding.
+   - **Arch & Cyber Reviewer**: Checks diff against `docs/adr/`, layer/dependency direction, and security boundaries (AuthN/AuthZ, input validation, injection/traversal surfaces, PII/secrets/logging safety).
 3. **Report Separately & Triage**:
    - Present findings under separate `## Standards & Smells`, `## Spec & DoD`, and `## Arch & Cyber` headings. Never merge or cross-rank findings across axes.
    - End with a one-line summary of finding counts and worst issue *within each axis*, then propose triage (`fix` vs `defer` vs `reject`) with options + **Preferred**.

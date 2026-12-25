@@ -14,6 +14,7 @@ Sequence phases 1–9 in order while keeping context compact through out-of-repo
 ## Workflow Rules
 
 - **Session Scratch Storage**: Store `sprint-state.md` and `exploration.md` in the out-of-repo session scratch directory (Antigravity: `<Artifact Directory>/scratch/`; Copilot: session `files/` directory). Never write or commit them inside the git working tree.
+- **Context Isolation**: Orchestrator shares a single conversation window across planning and execution; delegate heavy exploration (`discover`), slice execution (`implement-slices`), 3-axis diff review (`review`), and review fixes (`address-review`) to fresh-context subagents so the coordinator stays compact and avoids compaction. Keep planning, human gates, and narrow single-file lookups inline.
 - **State & Backtracking**: Maintain `sprint-state.md` (current phase, `<slug>`, `<base>`, `≤15`-word confirmed intent, DoD, slice graph status + commit SHAs, review status). The user may jump back to any prior phase at any time; resume forward from that phase and invalidate only downstream artifacts affected by the change.
 - **Exploration Brief**: Maintain `exploration.md` (`≤120` lines, overwritten in place) across all phases so downstream phases and implementation units never re-scan the repository.
 - **Domain Model**: Continuously read and update `GLOSSARY.md` (or `GLOSSARY-MAP.md`) and `docs/adr/` across phases.
