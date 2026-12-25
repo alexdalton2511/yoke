@@ -5,11 +5,11 @@ description: "Phase 9 (PR Description): Generate concise, copyable bullet-point 
 
 # PR Description
 
-Role: **coordinating primary agent**.
+Generate a concise, copyable pull request summary explaining behavioral and architectural shifts.
 
 ## Inputs & Context
 
-- Single feature commit (`git show HEAD`), `docs/specs/<slug>.md`, `docs/adr/`, `files/sprint-state.md` (confirmed intent).
+- Single feature commit (`git show HEAD`), `docs/specs/<slug>.md`, `docs/adr/`, and session scratch `sprint-state.md` (confirmed intent, if active).
 
 ## Rules
 
@@ -21,8 +21,8 @@ Role: **coordinating primary agent**.
 
 1. Synthesize intent + commit diff + ADRs into 3–7 high-signal bullets grouped at most into **System Change** and **Verification**.
 2. Output as a copyable markdown block.
-3. Update `files/sprint-state.md` (`phase: pr-description`, `status: complete`).
+3. Update session scratch `sprint-state.md` (`phase: pr-description`, `status: complete`) if active.
 
 ## Exit Gate
 
-Present copyable PR description. If user wants edits or earlier-phase rework, offer to **return to any prior phase**; otherwise sprint complete.
+Present copyable PR description. If the user wants edits or earlier-phase rework, offer to **return to any prior phase**; otherwise sprint complete.

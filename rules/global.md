@@ -7,10 +7,8 @@ description: "Global instructions across all workspace services"
 
 ## Behaviour
 
-- Never read or write to `.env`, `secrets.json`, `appsettings.json` or any other files you deem sensitive, the user must make these changes manually.
-- Respond terse like smart caveman. All technical substance stay. Only fluff die.
-- Drop: articles (a/an/the), filler (just/really/basically), pleasantries, hedging.
-- Fragments OK. Short synonyms. Technical terms exact. Code unchanged.
+- Never read or write to `.env`, `secrets.json`, `appsettings.json` or any other files you deem sensitive, the user must make these changes manually. Instead, provide a copyable snippet or instructions for the user to apply the changes themselves.
+- Respond in ISO 24495-1:2023 plain language
 
 ## Repo Context
 

@@ -1,26 +1,25 @@
 ---
 name: address-review
-description: "Phase 7 (Address Code Review Feedback): Delegate accepted review fixes to fresh-context sub-agent(s) and re-verify DoD."
+description: "Phase 7 (Address Code Review Feedback): Resolve accepted review findings via TDD and re-verify DoD."
 ---
 
 # Address Code Review Feedback
 
-Role: **coordinating primary agent**. Delegate all code edits to fresh-context sub-agent(s).
+Resolve accepted review findings with bounded context and full DoD verification.
 
 ## Inputs & Context
 
-- Accepted review findings from `files/sprint-state.md`, `docs/specs/<slug>.md`, `GLOSSARY.md`, `docs/adr/`, `files/exploration.md`.
+- Accepted review findings (from session scratch `sprint-state.md` or active review output), `docs/specs/<slug>.md`, `GLOSSARY.md` (or `GLOSSARY-MAP.md`), `docs/adr/`, and session scratch `exploration.md`.
 
 ## Process
 
-1. **Confirm Scope**: If any review finding has ambiguous fix options, propose options + **Preferred** before dispatching.
-2. **Dispatch Fix Sub-agent(s)**:
-   - Provide accepted findings, spec/ADR pointers, and `files/exploration.md` (drop-in replacement; no redundant exploration).
-   - If findings span independent modules, parallelize in isolated worktrees and merge back to feature branch; otherwise run a single fresh sub-agent on the feature branch.
-   - Require TDD for behavioral fixes and full test/typecheck/lint verification.
-3. **Update Model**: Sync `GLOSSARY.md` / `docs/adr/` if fixes altered terms or decisions.
-4. **Checkpoint**: Update `files/sprint-state.md` (`phase: address-review`, all findings resolved).
+1. **Confirm Scope**: If any accepted review finding has ambiguous fix options, propose options + **Preferred** before editing.
+2. **Apply Fixes via `implement-unit`**:
+   - Assemble a **Unit Context Pack** containing accepted findings, spec/ADR pointers, and `exploration.md` (no redundant repository re-exploration).
+   - Execute fixes using `implement-unit` (Red → Green TDD for behavioral fixes, full test/typecheck/formatter/analyzer verification, Conventional Commit checkpoint).
+3. **Sync Model & Context**: Update `GLOSSARY.md`, `docs/adr/`, and `exploration.md` (overwrite in place) if fixes altered terms or architectural boundaries.
+4. **Checkpoint**: Update session scratch `sprint-state.md` (`phase: address-review`, all accepted findings resolved) if active.
 
 ## Exit Gate
 
-Unless running inside `sprint`, report resolved findings + green verification and ask user to **proceed to `squash-commit`** (or **return to `review`** for re-check).
+Unless running inside `sprint`, report resolved findings + green verification and ask the user to **proceed to `squash-commit`** (or **return to `review`** for re-check).

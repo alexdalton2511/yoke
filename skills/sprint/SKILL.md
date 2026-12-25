@@ -1,23 +1,24 @@
 ---
 name: sprint
-description: "Orchestrator: Sequence phases 1-9 automatically with exploration handoff, mid-flight steering, and phase backtracking."
+description: "Sprint workflow: Sequence phases 1-9 (discover through PR description) with shared exploration context, human gates, and phase backtracking."
 ---
 
-# Sprint Orchestrator
+# Sprint Workflow
 
-Role: **coordinating primary agent**. Execute phases 1–9 in order while protecting primary context via sub-agent delegation and `files/exploration.md`.
+Sequence phases 1–9 in order while keeping context compact through out-of-repo session scratch files (`exploration.md` and `sprint-state.md`).
 
 ## Phase Chain
 
 1. `discover` → 2. `refine` → 3. `arch-cyber-review` → 4. `dor-dod` → 5. `implement-slices` → 6. `review` → 7. `address-review` → 8. `squash-commit` → 9. `pr-description` → (optional) `retro`
 
-## Orchestration Rules
+## Workflow Rules
 
-- **State & Backtracking**: Maintain `files/sprint-state.md` (current phase, `<slug>`, `<base>`, confirmed intent, slice graph, review status). User may jump back to any prior phase at any time; resume forward from that phase, invalidating only downstream artifacts affected by the change.
-- **Exploration Handoff**: Maintain `files/exploration.md` across all phases as the single drop-in replacement for sub-agent exploration.
+- **Session Scratch Storage**: Store `sprint-state.md` and `exploration.md` in the out-of-repo session scratch directory (Antigravity: `<Artifact Directory>/scratch/`; Copilot: session `files/` directory). Never write or commit them inside the git working tree.
+- **State & Backtracking**: Maintain `sprint-state.md` (current phase, `<slug>`, `<base>`, `≤15`-word confirmed intent, DoD, slice graph status + commit SHAs, review status). The user may jump back to any prior phase at any time; resume forward from that phase and invalidate only downstream artifacts affected by the change.
+- **Exploration Brief**: Maintain `exploration.md` (`≤120` lines, overwritten in place) across all phases so downstream phases and implementation units never re-scan the repository.
 - **Domain Model**: Continuously read and update `GLOSSARY.md` (or `GLOSSARY-MAP.md`) and `docs/adr/` across phases.
-- **Proposal Framing**: Frame every user question as options + ≥1 **Preferred** option.
+- **Proposal Framing**: Frame every user question as concrete options plus at least one **Preferred** option with concise rationale.
 - **Automatic Sequencing vs Human Gates**:
   - Auto-advance between phases when no ambiguity or risk exists.
-  - **Always pause** for user input on: Discovery proposals, `dor-dod` intent confirmation (≤15 words), conflicting mid-flight changes during `implement-slices` (propose cancelling conflicting sub-agent), and ambiguous review triage.
-- **Mid-Flight Steering**: While `implement-slices` sub-agents run in background worktrees, accept queued user changes, detect conflicts against in-flight slices, propose cancellation of conflicting sub-agents, and re-dispatch cleanly.
+  - **Always pause** for user input on: Discovery proposals, `dor-dod` intent confirmation (`≤15` words), mid-sprint scope changes that conflict with completed or active slices, and ambiguous review triage.
+- **Mid-Flight Scope Changes**: When the user introduces changes mid-implementation, compare them against the slice graph in `sprint-state.md`, propose how to adapt (update pending slices, rework affected slices, or backtrack to `refine` — options + **Preferred**), and refresh `docs/specs/<slug>.md` and `exploration.md` before continuing.

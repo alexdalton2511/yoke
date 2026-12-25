@@ -5,11 +5,11 @@ description: "Phase 4 (DoR + DoD): Agree Definition of Ready & Definition of Don
 
 # Definition of Ready + Definition of Done
 
-Role: **coordinating primary agent**. Last human gate before parallel implementation.
+Final human alignment gate before implementation begins.
 
 ## Inputs & Context
 
-- `docs/specs/<slug>.md`, `GLOSSARY.md`, `docs/adr/`, `files/exploration.md`, `files/sprint-state.md`.
+- `docs/specs/<slug>.md`, `GLOSSARY.md` (or `GLOSSARY-MAP.md`), `docs/adr/`, and session scratch `exploration.md` + `sprint-state.md`.
 
 ## Process
 
@@ -17,14 +17,14 @@ Role: **coordinating primary agent**. Last human gate before parallel implementa
    - Spec hardened; no unresolved ambiguities.
    - Vertical slices + blocking edges defined.
    - Test seams agreed.
-   - `files/exploration.md` complete enough to replace sub-agent exploration.
-   - Feature branch / base ref identified.
+   - `exploration.md` complete enough for zero-re-exploration implementation.
+   - Feature branch / `<base>` ref identified.
 2. **Establish Definition of Done (DoD)**:
-   - Propose concrete DoD checklist (all slice tests pass via TDD, typecheck/lint/build green, fresh-context review findings resolved, `GLOSSARY.md` & `docs/adr/` current, single feature commit). Offer options if scope-specific gates apply + **Preferred**.
+   - Propose concrete DoD checklist (all slice tests pass via TDD, typecheck/lint/build green, review findings resolved, `GLOSSARY.md` & `docs/adr/` current, single feature commit). Offer options if scope-specific gates apply + **Preferred**.
 3. **Confirm Intent (Mandatory Human Gate)**:
-   - State the **intent behind the change in as few words as possible** (1 crisp sentence, ≤15 words).
-   - Ask user to confirm intent + DoR/DoD before implementation begins.
-4. **Checkpoint**: Update `files/sprint-state.md` (`phase: dor-dod`, confirmed intent, DoD).
+   - State the **intent behind the change in as few words as possible** (1 crisp sentence, `≤15` words).
+   - Ask the user to confirm intent + DoR/DoD before implementation begins.
+4. **Checkpoint**: Update session scratch `sprint-state.md` (`phase: dor-dod`, confirmed intent, DoD).
 
 ## Exit Gate
 

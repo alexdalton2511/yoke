@@ -5,11 +5,11 @@ description: "Retrospective: Extract patterns from session human-in-the-loop tur
 
 # Retrospective
 
-Role: **coordinating primary agent**. Turn session friction and human steering into durable, minimal instruction/skill updates.
+Turn session friction and human steering into durable, minimal instruction or skill updates.
 
 ## Inputs & Context
 
-- Current session's human-in-the-loop turns (corrections, repeated clarifications, mid-flight cancellations, rejected proposals, explicit preferences).
+- Current session's human-in-the-loop turns (corrections, repeated clarifications, mid-flight scope redirects, rejected proposals, explicit preferences).
 - Target files: `rules/*.md`, `instructions/*.md`, `skills/*/SKILL.md` (mirror changes between `rules/` and `instructions/` when updating shared standards).
 
 ## Process

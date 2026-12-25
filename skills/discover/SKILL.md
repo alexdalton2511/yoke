@@ -1,30 +1,34 @@
 ---
 name: discover
-description: "Phase 1 (Discovery): Brief, proposal-framed Q&A, constraints, tradeoffs, scope, domain glossary init, and exploration handoff artifact."
+description: "Phase 1 (Discovery): Brief intake, bounded exploration brief, proposal-framed Q&A, constraints, tradeoffs, scope, and domain glossary initialization."
 ---
 
 # Discovery
 
-Role: **coordinating primary agent**. Delegate heavy codebase exploration to sub-agents to keep primary context clean.
+Clarify scope, domain terms, constraints, and seams up front, capturing repository context once in a compact `exploration.md` brief.
 
 ## Inputs & Context
 
 - Read `GLOSSARY.md` (or `GLOSSARY-MAP.md`) and `docs/adr/` if present.
-- Read session `files/sprint-state.md` if resuming/backtracking.
+- Read session scratch `sprint-state.md` and `exploration.md` if resuming or backtracking (out-of-repo session scratch: `<Artifact Directory>/scratch/` in Antigravity; session `files/` directory in Copilot).
 
 ## Process
 
 1. **Intake**: Receive user brief. Identify domain terms, unknown seams, and blast radius.
-2. **Explore (delegated)**: If codebase context is missing or stale, spawn exploration sub-agent(s) to map relevant modules, seams, conventions, and test/build commands. Write/update session `files/exploration.md` as a **drop-in replacement** for any future sub-agent exploration.
+2. **Bounded Exploration Brief**: If `exploration.md` is missing or stale for the affected area, perform targeted reads to map relevant modules, public seams, conventions, and verification commands. Write or overwrite `exploration.md` (`≤120` lines; overwrite sections in place rather than appending logs) in session scratch using four headings:
+   - `## Modules & Entrypoints`
+   - `## Public Seams & Prior Art`
+   - `## Invariants & Constraints`
+   - `## Verification Commands`
 3. **Interrogate via proposals**: Ask questions strictly as proposals:
-   - State the constraint/ambiguity.
+   - State the constraint or ambiguity.
    - List 2–3 concrete options.
    - Mark ≥1 **Preferred** option with rationale.
 4. **Lock boundaries**: Agree on constraints, tradeoffs, and explicit out-of-scope items.
 5. **Maintain domain model**: Record resolved terms in `GLOSSARY.md` (no implementation details). Record hard-to-reverse, non-obvious tradeoff decisions in `docs/adr/`.
-6. **Checkpoint**: Update `files/sprint-state.md` (`phase: discover`, `status: complete`, key decisions).
-7. **Repeat as needed**: Iterate through exploration, interrogation, and boundary locking until the domain model is sufficiently complete and the user brief is fully understood.
+6. **Checkpoint**: Update session scratch `sprint-state.md` (`phase: discover`, `status: complete`, key decisions, resolved `exploration.md` path).
+7. **Repeat as needed**: Iterate through targeted exploration, proposal Q&A, and boundary locking until the domain model is complete and the brief is unambiguous.
 
 ## Exit Gate
 
-Unless running inside `sprint`, present a terse summary (Scope, Constraints, Tradeoffs, Exploration status) and ask user to **proceed to `refine`** (or revisit discovery).
+Unless running inside `sprint`, present a concise summary (Scope, Constraints, Tradeoffs, Exploration status) and ask the user to **proceed to `refine`** (or revisit discovery).

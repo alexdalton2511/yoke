@@ -1,27 +1,31 @@
 ---
 name: review
-description: "Phase 6 (Code Review): Delegate fresh-context sub-agents to review feature branch diff against Standards, Spec, and Architecture/Cyber."
+description: "Phase 6 (Code Review): Three-axis diff review against Standards & Smells, Spec & DoD, and Architecture & Cyber."
 ---
 
 # Code Review
 
-Role: **coordinating primary agent**. Delegate review to **fresh-context parallel sub-agents** so neither pollutes primary or sibling context.
+Three-axis diff review comparing `HEAD` against a fixed base ref, keeping axes strictly separate so passing one axis never masks failing another.
 
 ## Inputs & Context
 
-- Feature branch diff (`git diff <base>...HEAD`), `docs/specs/<slug>.md`, repo instructions, `GLOSSARY.md`, `docs/adr/`, `files/exploration.md`.
+- **Base ref (`<base>`)**: From session scratch `sprint-state.md`, or user-supplied fixed point (branch, tag, commit SHA, `main`, `HEAD~N`). If outside `sprint` and omitted, ask.
+- **Context pointers**: `git diff <base>...HEAD`, `git log <base>..HEAD --oneline`, originating spec/ticket (`docs/specs/<slug>.md`, commit issue references, passed path, or `docs/tickets/`), repo standards (`rules/*.md`, `instructions/*`, `AGENTS.md`, `GEMINI.md`, `CODING_STANDARDS.md`, `CONTRIBUTING.md`), `GLOSSARY.md` (or `GLOSSARY-MAP.md`), `docs/adr/`, and session scratch `exploration.md` (if present).
 
 ## Process
 
-1. **Pin Diff**: Verify `<base>...HEAD` is non-empty.
-2. **Spawn Fresh-Context Reviewers (Parallel)**:
-   - **Standards & Smells Sub-agent**: Checks diff against repo coding standards, `GLOSSARY.md` vocabulary, and Fowler code smells (hard violations vs judgement calls; skip linter-enforced items).
-   - **Spec & DoD Sub-agent**: Checks diff against `docs/specs/<slug>.md`, agreed seams, ACs, and DoD (missing requirements, scope creep, wrong behavior).
-   - **Arch & Cyber Sub-agent**: Checks diff against `docs/adr/` and security boundaries (auth, validation, data exposure, secrets).
-   - Pass `files/exploration.md` + diff command/pointers; forbid redundant repo re-exploration.
-3. **Aggregate**: Present findings separated by axis (do not merge or hide failures). Propose triage (fix vs defer vs reject) with options + **Preferred**.
-4. **Checkpoint**: Save review findings to `files/sprint-state.md` (`phase: review`).
+1. **Pin Diff & Sources**:
+   - Confirm `<base>` resolves (`git rev-parse <base>`) and verify `git diff <base>...HEAD` is non-empty (fail fast on bad ref or empty diff).
+   - Resolve originating spec or ticket. If outside `sprint` and none is found, ask the user; if confirmed absent, mark **Spec & DoD** skipped.
+2. **Evaluate Three Independent Axes** (ground strictly in diff + context pointers; forbid broad repository re-exploration):
+   - **Standards & Smells**: Check diff against documented repo coding standards, `GLOSSARY.md` vocabulary, and [smells.md](./references/smells.md). Distinguish hard standard violations from judgement calls; documented repo standards override baseline smells; skip linter/formatter-enforced items.
+   - **Spec & DoD**: Check diff against spec/ticket requirements, agreed public seams, ACs, and DoD (missing or partial requirements, unrequested behavior/scope creep, wrong behavior). Quote spec lines for each finding.
+   - **Arch & Cyber**: Check diff against `docs/adr/`, layer/dependency direction, and security boundaries (AuthN/AuthZ, input validation, injection/traversal surfaces, PII/secrets/logging safety).
+3. **Report Separately & Triage**:
+   - Present findings under separate `## Standards & Smells`, `## Spec & DoD`, and `## Arch & Cyber` headings. Never merge or cross-rank findings across axes.
+   - End with a one-line summary of finding counts and worst issue *within each axis*, then propose triage (`fix` vs `defer` vs `reject`) with options + **Preferred**.
+4. **Checkpoint**: If session scratch `sprint-state.md` is active, save review findings (`phase: review`).
 
 ## Exit Gate
 
-Unless running inside `sprint`, ask user to **proceed to `address-review`** (or skip to `squash-commit` if zero actionable findings, or **return to `implement-slices`**).
+Unless running inside `sprint`, ask the user to **proceed to `address-review`** (or skip to `squash-commit` if zero actionable findings, or **return to `implement-slices`**).

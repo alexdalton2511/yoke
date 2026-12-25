@@ -1,32 +1,29 @@
 ---
 name: implement-slices
-description: "Phase 5 (Implement Vertical Slices): Parallel TDD sub-agents in isolated git worktrees, drop-in exploration handoff, mid-flight steering/cancellation."
+description: "Phase 5 (Implement Vertical Slices): Execute spec slice graph in dependency order via implement-unit using Unit Context Packs and scope-change gates."
 ---
 
 # Implement Vertical Slices
 
-Role: **coordinating primary agent**. Never write slice code directly in primary context; delegate to background sub-agents.
+Execute the spec's vertical slices in dependency order on the active feature branch, keeping context clean per slice via **Unit Context Packs**.
 
 ## Inputs & Context
 
-- `docs/specs/<slug>.md` (slice graph + seams), `GLOSSARY.md`, `docs/adr/`, `files/exploration.md`, `files/sprint-state.md`.
+- `docs/specs/<slug>.md` (slice graph + agreed seams), optional linked tickets (issue tracker / Trello MCP / `docs/tickets`), `GLOSSARY.md` (or `GLOSSARY-MAP.md`), `docs/adr/`, and session scratch `exploration.md` + `sprint-state.md`.
 
 ## Process
 
-1. **Frontier Dispatch**: Identify unblocked slices. For each slice, create an isolated git worktree off the feature branch and spawn a background sub-agent executing `implement-unit`.
-2. **Sparse Context Handoff**: Pass pointers only to `implement-unit`:
-   - Spec path + target slice ID + agreed seams.
-   - `files/exploration.md` (drop-in replacement; no repo re-exploration).
-   - `GLOSSARY.md` + relevant `docs/adr/` paths.
-3. **Mid-Flight Interaction**:
-   - Primary agent remains responsive while sub-agents run.
-   - User may queue new changes: evaluate against in-flight slices.
-   - If a queued change **conflicts** with an in-flight sub-agent, propose cancelling the conflicting sub-agent (options + **Preferred**) and re-dispatch after updating spec/`exploration.md`.
-4. **Integrate Frontier**:
-   - As each sub-agent finishes green, cherry-pick/merge its worktree commit onto the feature branch, remove its worktree, and dispatch newly unblocked slices.
-   - Keep `GLOSSARY.md`, `docs/adr/`, and `files/exploration.md` updated if implementation reveals new terms/constraints.
-5. **Checkpoint**: Update `files/sprint-state.md` (`phase: implement-slices`, completed slices, feature branch).
+1. **Resolve Slice Order**: Order vertical slices (and any linked tracker or `docs/tickets` items) by `Blocked by:` edges so blockers land before dependents.
+2. **Assemble Unit Context Pack**: For each ready slice, package only the exact startup pointers for `implement-unit`:
+   - Spec path + target slice ID & Acceptance Criteria (plus linked ticket ID if applicable).
+   - Agreed public seam(s).
+   - Resolved `exploration.md` path (no repository re-exploration).
+   - `GLOSSARY.md` + only relevant `docs/adr/` paths.
+   - Target touch set + verification commands.
+3. **Execute Slice**: Run `implement-unit` through Red → Green TDD, full verification, and atomic Conventional Commit checkpoint on the feature branch. Close or update the corresponding ticket if tracker-backed.
+4. **Sync Model & Context**: Keep `GLOSSARY.md`, `docs/adr/`, and `exploration.md` (overwrite in place) updated if a slice surfaces new domain terms or constraints. Update `sprint-state.md` after each slice commit.
+5. **Mid-Flight Scope Changes**: If the user introduces changes mid-phase, evaluate impact against completed and remaining slices in `sprint-state.md`, propose how to adapt (update pending slices, rework affected slice, or return to `refine` — options + **Preferred**), and update `docs/specs/<slug>.md` + `exploration.md` before continuing.
 
 ## Exit Gate
 
-Unless running inside `sprint`, summarize merged slices + test status and ask user to **proceed to `review`** (or **return to `refine`** if scope shifted).
+Unless running inside `sprint`, summarize completed slice commits + test status and ask the user to **proceed to `review`** (or **return to `refine`** if scope shifted).

@@ -5,12 +5,13 @@ description: "Phase 3 (Architectural + Cyber Review): Harden spec against repo i
 
 # Architectural + Cyber Review
 
-Role: **coordinating primary agent**. Delegate deep code/dependency checks to sub-agents using `files/exploration.md`.
+Audit and harden the spec against repository architecture, settled ADRs, and security boundaries before implementation starts.
 
 ## Inputs & Context
 
 - Target spec: `docs/specs/<slug>.md`.
-- Repo instructions / rules (`rules/*.md`, `AGENTS.md`, `GEMINI.md`, `instructions/*`, `.github/copilot-instructions.md`), `GLOSSARY.md`, `docs/adr/`, `files/exploration.md`.
+- Repo instructions / rules (`rules/*.md`, `AGENTS.md`, `GEMINI.md`, `instructions/*`, `.github/copilot-instructions.md`), `GLOSSARY.md` (or `GLOSSARY-MAP.md`), `docs/adr/`, and session scratch `exploration.md`.
+- Read `exploration.md` first; perform surgical code or dependency lookups only where boundary evidence is missing.
 
 ## Review Axes
 
@@ -29,9 +30,9 @@ Role: **coordinating primary agent**. Delegate deep code/dependency checks to su
 1. Audit spec against both axes.
 2. For each gap or risk, propose a concrete spec hardening with options + **Preferred** fix.
 3. Apply approved hardenings directly to `docs/specs/<slug>.md`. Record any new architectural tradeoff in `docs/adr/`.
-4. Update `files/exploration.md` if security/architectural boundaries changed.
-5. Update `files/sprint-state.md` (`phase: arch-cyber-review`).
+4. Overwrite affected sections of `exploration.md` in place if security or architectural boundaries changed.
+5. Update session scratch `sprint-state.md` (`phase: arch-cyber-review`).
 
 ## Exit Gate
 
-Unless running inside `sprint`, list hardened items and ask user to **proceed to `dor-dod`** or **return to `refine` / `discover`**.
+Unless running inside `sprint`, list hardened items and ask the user to **proceed to `dor-dod`** or **return to `refine` / `discover`**.
