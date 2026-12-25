@@ -10,7 +10,7 @@ Role: **coordinating primary agent**. Turn session friction and human steering i
 ## Inputs & Context
 
 - Current session's human-in-the-loop turns (corrections, repeated clarifications, mid-flight cancellations, rejected proposals, explicit preferences).
-- Target files: `copilot-instructions.md`, `instructions/*.md`, `skills/*/SKILL.md`.
+- Target files: `rules/*.md`, `instructions/*.md`, `skills/*/SKILL.md` (mirror changes between `rules/` and `instructions/` when updating shared standards).
 
 ## Process
 

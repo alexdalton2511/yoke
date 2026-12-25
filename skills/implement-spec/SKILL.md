@@ -1,6 +1,6 @@
 ---
 name: implement-spec
-description: "Implement the result of /to-spec and /to-tickets in code."
+description: "Implement a refined spec and vertical slices (from /refine) in code."
 disable-model-invocation: true
 ---
 
@@ -28,8 +28,8 @@ Communication to and from subagents should be sparse. Communicate primarily thro
 
 4. Use a fresh **implementer subagent** for each ticket, each in its own worktree on its own branch. Each implementer subagent:
    - confirms its worktree is based on the integration branch before starting, and resets onto it if not;
-   - calls the Skill tool with `tdd` to build the ticket;
-   - commits its changes to its branch with a conventional commit message excluding the parenthesised domain and copilot signature e.g:
+   - follows the `tdd` skill to build the ticket;
+   - commits its changes to its branch with a conventional commit message excluding the parenthesised scope and AI co-author signature e.g:
      - feat: implement ticket XYZ
      - fix: correct issue in ticket XYZ
      - chore: update dependencies for ticket XYZ
@@ -41,7 +41,7 @@ Communication to and from subagents should be sparse. Communicate primarily thro
 
 6. If this changes the **frontier** of available tickets, kick off more **implementer subagents** to work on the new tickets. This allows for maximum concurrency.
 
-7. Once all tickets are complete, call the Skill tool with `code-review` on the integration branch. Fix all issues raised by the code review in a single fresh **implementer subagent**.
+7. Once all tickets are complete, run the `code-review` skill on the integration branch. Fix all issues raised by the code review in a single fresh **implementer subagent**.
 
 8. Cherry-pick any remaining work from **implementer subagents** to the integration branch with a **merger subagent**.
 

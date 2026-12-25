@@ -10,7 +10,7 @@ Role: **coordinating primary agent**. Delegate deep code/dependency checks to su
 ## Inputs & Context
 
 - Target spec: `docs/specs/<slug>.md`.
-- Repo instructions (`copilot-instructions.md`, `instructions/*`), `GLOSSARY.md`, `docs/adr/`, `files/exploration.md`.
+- Repo instructions / rules (`rules/*.md`, `AGENTS.md`, `GEMINI.md`, `instructions/*`, `.github/copilot-instructions.md`), `GLOSSARY.md`, `docs/adr/`, `files/exploration.md`.
 
 ## Review Axes
 
