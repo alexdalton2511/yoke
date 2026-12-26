@@ -15,7 +15,7 @@ Push the active feature branch and open or update a Ready Pull Request against `
 
 ## Process
 
-1. **Branch & Tree Sanity**: Confirm the current branch is not `main` (fail fast if on `main`), all parallel worktree commits have been pulled into the feature branch and temporary worktrees removed, the working tree is clean, and at least one commit exists ahead of `<base>`.
+1. **Branch & Tree Sanity**: Confirm the current branch is not `main` (fail fast if on `main`), `parallel-worktree` verify-clean passes (all parallel commits integrated and temporary worktrees removed), the working tree is clean, and at least one commit exists ahead of `<base>`.
 2. **Confirm (Interactive Only)**: In `mode: interactive` (default), show the branch name, target base (`main`), PR title, and PR body and ask for confirmation before pushing or creating/updating. In `mode: autonomous`, proceed automatically.
 3. **Push Branch**: Run `git push -u origin <branch>` for a new PR, or `git push` when pushing follow-up commits to an existing PR. Never push directly to `main`.
 4. **Create or Update PR**:

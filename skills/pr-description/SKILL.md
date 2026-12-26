@@ -19,7 +19,7 @@ Generate a concise, copyable pull request summary explaining behavioral and arch
 
 ## Process
 
-1. Verify clean feature branch state: no untracked scratch/temp files, no leftover parallel worktrees, all intended changes committed ahead of `<base>`, and DoD checks green.
+1. Verify clean feature branch state (`parallel-worktree` verify-clean): no untracked scratch/temp files, no leftover parallel worktrees, all intended changes committed ahead of `<base>`, and DoD checks green.
 2. Draft a Conventional Commit PR title (`<type>: <description>`, `≤50` chars, for squash merge onto `main`) and synthesize intent + branch diff (`<base>...HEAD`) + ADRs into 3–7 high-signal bullets grouped at most into **System Change** and **Verification**.
 3. Output the PR title and copyable markdown description block.
 4. Update session scratch `sprint-state.md` (`phase: pr-description`, `pr_title`, `status: complete`) if active.
