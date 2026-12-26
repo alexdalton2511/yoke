@@ -32,6 +32,7 @@ If any of the three is missing, skip the ADR. Use the format in [ADR-FORMAT.md](
 
 - Avoid magic numbers. Use named constants, static readonly fields, or enums instead.
 - Parameterize all hard-coded strings. Use constants, static readonly fields, enums, resource files, or configuration.
+- Use sentence case for all user-facing client and server copy (preserving proper nouns and standard acronyms).
 
 ## Commits
 - Use Conventional Commits: `<type>: <description>`
