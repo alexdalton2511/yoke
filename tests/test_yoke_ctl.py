@@ -1,0 +1,221 @@
+"""Unit and integration tests for tools/yoke_ctl.py."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+YOKE_ROOT = Path(__file__).resolve().parent.parent
+TROLLEY_ROOT = YOKE_ROOT.parent.parent / "trolley" / "agent_text_audit_code"
+sys.path.insert(0, str(YOKE_ROOT / "tools"))
+
+import yoke_ctl  # noqa: E402
+
+
+class YokeCtlValidationTests(unittest.TestCase):
+    def test_sensitive_filename_guard_blocks_env_secrets_and_appsettings(self) -> None:
+        self.assertTrue(yoke_ctl.is_sensitive_filename(".env"))
+        self.assertTrue(yoke_ctl.is_sensitive_filename(".env.local"))
+        self.assertTrue(yoke_ctl.is_sensitive_filename("secrets.json"))
+        self.assertTrue(yoke_ctl.is_sensitive_filename("appsettings.Production.json"))
+        self.assertFalse(yoke_ctl.is_sensitive_filename("GLOSSARY.md"))
+
+    def test_rules_sync_and_check_detect_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "rules").mkdir()
+            (root / "rules" / "global.md").write_text(
+                '---\ntrigger: always_on\ndescription: "Global"\n---\n\nSee [flutter.md](./flutter.md).\n',
+                encoding="utf-8",
+            )
+            (root / "rules" / "dotnet.md").write_text(
+                '---\ntrigger: glob\nglobs: "**/*.cs"\ndescription: "Dotnet"\n---\n\nBody.\n',
+                encoding="utf-8",
+            )
+            (root / "rules" / "flutter.md").write_text(
+                '---\ntrigger: glob\nglobs: "**/*.dart"\ndescription: "Flutter"\n---\n\nBody.\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(len(yoke_ctl.sync_rules(root, check_only=True)), 3)
+            self.assertEqual(yoke_ctl.sync_rules(root, check_only=False), [])
+            self.assertEqual(yoke_ctl.sync_rules(root, check_only=True), [])
+
+            copilot_text = (root / "instructions" / "copilot.instructions.md").read_text(encoding="utf-8")
+            self.assertIn('applyTo: "**"', copilot_text)
+            self.assertIn("./flutter.instructions.md", copilot_text)
+
+            (root / "instructions" / "copilot.instructions.md").write_text("drifted\n", encoding="utf-8")
+            self.assertEqual(len(yoke_ctl.sync_rules(root, check_only=True)), 1)
+
+    def test_validate_commit_message_enforces_conventional_commit_limits(self) -> None:
+        self.assertEqual(yoke_ctl.validate_commit_message("feat: add recipe tag filter"), [])
+        self.assertEqual(
+            yoke_ctl.validate_commit_message(
+                "fix: handle empty week\n\nExplain why the fallback now returns an empty list cleanly."
+            ),
+            [],
+        )
+        self.assertTrue(yoke_ctl.validate_commit_message("update: invalid type"))
+        self.assertTrue(yoke_ctl.validate_commit_message("feat: " + "a" * 60))
+        self.assertTrue(yoke_ctl.validate_commit_message("feat: short\nno blank line"))
+        self.assertTrue(yoke_ctl.validate_commit_message("feat: short\n\n" + "x" * 80))
+
+    def test_validate_intent_enforces_single_sentence_and_word_cap(self) -> None:
+        self.assertEqual(yoke_ctl.validate_intent("Replace prose rules with executable checks and tests."), [])
+        self.assertTrue(yoke_ctl.validate_intent(""))
+        self.assertTrue(yoke_ctl.validate_intent("Sentence one. Sentence two."))
+        self.assertTrue(yoke_ctl.validate_intent(" ".join(["word"] * 16)))
+
+    def test_validate_glossary_accepts_trolley_and_rejects_leaks(self) -> None:
+        valid = (
+            "# Shop\n\nA grocery context.\n\n## Language\n\n"
+            "**Cart**:\nItems selected for checkout.\n_Avoid_: Basket\n"
+        )
+        self.assertEqual(yoke_ctl.validate_glossary_text(valid), [])
+        leaked = (
+            "# Shop\n\nDesc.\n\n## Language\n\n"
+            "**Cart**:\nStored via CartService.cs and POST /api/cart.\n_Avoid_: Basket\n"
+        )
+        self.assertTrue(yoke_ctl.validate_glossary_text(leaked))
+        verbose = (
+            "# Shop\n\nDesc.\n\n## Language\n\n"
+            "**Cart**:\nOne. Two. Three.\n_Avoid_: Basket\n"
+        )
+        self.assertTrue(yoke_ctl.validate_glossary_text(verbose))
+
+        if (TROLLEY_ROOT / "GLOSSARY.md").exists():
+            trolley_glossary = (TROLLEY_ROOT / "GLOSSARY.md").read_text(encoding="utf-8")
+            self.assertEqual(yoke_ctl.validate_glossary_text(trolley_glossary), [])
+
+    def test_validate_adr_and_next_adr(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            adr_dir = Path(tmp) / "adr"
+            adr_dir.mkdir()
+            (adr_dir / "0001-first-choice.md").write_text("# Use REST\n\nSimpler caching.\n", encoding="utf-8")
+            self.assertEqual(yoke_ctl.validate_adr_directory(adr_dir), [])
+            self.assertEqual(yoke_ctl.next_adr_number(adr_dir), "0002")
+
+            (adr_dir / "0003-gap.md").write_text("# Gap\n\nSkipped 0002.\n", encoding="utf-8")
+            self.assertTrue(yoke_ctl.validate_adr_directory(adr_dir))
+
+        if (TROLLEY_ROOT / "docs" / "adr").exists():
+            self.assertEqual(yoke_ctl.validate_adr_directory(TROLLEY_ROOT / "docs" / "adr"), [])
+
+    def test_validate_exploration_enforces_location_lines_and_headings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            exp = Path(tmp) / "exploration.md"
+            good = "\n".join(yoke_ctl.REQUIRED_EXPLORATION_HEADINGS) + "\n\nContent.\n"
+            exp.write_text(good, encoding="utf-8")
+            self.assertEqual(yoke_ctl.validate_exploration_file(exp, allow_in_repo=False), [])
+
+            exp.write_text(good + ("line\n" * 120), encoding="utf-8")
+            self.assertTrue(yoke_ctl.validate_exploration_file(exp, allow_in_repo=True))
+
+            exp.write_text("## Only One\n", encoding="utf-8")
+            self.assertTrue(yoke_ctl.validate_exploration_file(exp, allow_in_repo=True))
+
+    def test_validate_spec_and_slice_order_waves_and_cycles(self) -> None:
+        good_spec = """
+## Problem Statement
+Users wait too long.
+## Solution
+Batch requests.
+## User Stories
+1. As a shopper, I want fast lists.
+## Implementation Decisions
+Batch endpoint.
+## Testing Decisions
+HTTP seam.
+## Vertical Slices
+1. **Core batching**
+   - **Blocked by:** None
+   - **Delivers:** API
+   - **Acceptance Criteria:**
+     - [ ] Returns batch
+2. **Client adapter**
+   - **Blocked by:** 1
+   - **Delivers:** Dart client
+   - **Acceptance Criteria:**
+     - [ ] Parses batch
+3. **Cache layer**
+   - **Blocked by:** 1
+   - **Delivers:** ETag cache
+   - **Acceptance Criteria:**
+     - [ ] Caches ETag
+## Out of Scope
+Offline mode.
+"""
+        self.assertEqual(yoke_ctl.validate_spec_text(good_spec), [])
+        waves, errors = yoke_ctl.compute_slice_waves(yoke_ctl.parse_spec_slices(good_spec))
+        self.assertEqual(errors, [])
+        self.assertEqual([[s["id"] for s in wave] for wave in waves], [[1], [2, 3]])
+
+        cyclic = good_spec.replace("**Blocked by:** None", "**Blocked by:** 2")
+        self.assertTrue(yoke_ctl.validate_spec_text(cyclic))
+
+    def test_trello_title_rounds_fibonacci_and_flags_split(self) -> None:
+        exact = yoke_ctl.format_trello_title(5, "Add caching")
+        self.assertEqual(exact["title"], "[5] Add caching")
+        self.assertFalse(exact["adjusted"])
+        self.assertFalse(exact["split_recommended"])
+
+        rounded = yoke_ctl.format_trello_title(4, "Refine flow")
+        self.assertEqual(rounded["points"], 3)
+        self.assertTrue(rounded["adjusted"])
+
+        large = yoke_ctl.format_trello_title(13, "Rewrite sync")
+        self.assertTrue(large["split_recommended"])
+
+    def test_branch_guard_and_worktree_lifecycle_in_temp_git_repo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            env = {
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "test@example.com",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "test@example.com",
+                "PATH": "/usr/bin:/bin",
+            }
+            subprocess.run(["git", "init", "-b", "main", str(repo)], check=True, capture_output=True, env=env)
+            (repo / "README.md").write_text("init\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "README.md"], check=True, capture_output=True, env=env)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "chore: init"], check=True, capture_output=True, env=env)
+
+            # Protected branch must fail guard.
+            self.assertTrue(yoke_ctl.check_branch_guard(repo))
+
+            subprocess.run(["git", "-C", str(repo), "checkout", "-b", "feat/parallel"], check=True, capture_output=True, env=env)
+            self.assertEqual(yoke_ctl.check_branch_guard(repo), [])
+
+            spawned = yoke_ctl.worktree_spawn(repo, ["u1", "u2"])
+            fork_sha = spawned["fork_sha"]
+            for unit in spawned["worktrees"]:
+                wt = Path(unit["worktree_path"])
+                (wt / f"{unit['unit_id']}.txt").write_text(unit["unit_id"] + "\n", encoding="utf-8")
+                subprocess.run(["git", "-C", str(wt), "add", "."], check=True, capture_output=True, env=env)
+                subprocess.run(
+                    ["git", "-C", str(wt), "commit", "-m", f"feat: add {unit['unit_id']}"],
+                    check=True,
+                    capture_output=True,
+                    env=env,
+                )
+
+            picked = yoke_ctl.worktree_integrate(repo, fork_sha, ["u1", "u2"])
+            self.assertEqual(len(picked), 2)
+            self.assertTrue((repo / "u1.txt").exists())
+            self.assertTrue((repo / "u2.txt").exists())
+            self.assertTrue(yoke_ctl.worktree_verify_clean(repo))
+
+            yoke_ctl.worktree_cleanup(repo, ["u1", "u2"])
+            self.assertEqual(yoke_ctl.worktree_verify_clean(repo), [])
+
+    def test_live_yoke_repo_passes_audit(self) -> None:
+        self.assertEqual(yoke_ctl.audit_yoke_repo(YOKE_ROOT), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

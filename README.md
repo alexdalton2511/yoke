@@ -1,79 +1,26 @@
 # ⚓ Yoke
 
-**A personal steering repo for VS Code + GitHub Copilot setup.**
+Personal agentic steering toolkit for VS Code + GitHub Copilot, Antigravity plugins, executable workflow validation (`tools/yoke_ctl.py`), and local-LLM hosting.
 
-Yoke is where my Copilot skills, Copilot instructions, Antigravity plugin configuration, and local-LLM glue code live. It is not a product, a framework, or a team standard. It is one person's toolkit, made public in case any piece of it is useful to borrow.
+## Contents
 
-The name is a reference to the multi-repo workspace harness it sits on top of: a standing planning environment that spawns scoped implementation environments on demand.
+- [`rules/`](./rules) — Canonical Antigravity rules (`global.md`, `dotnet.md`, `flutter.md`) holding only non-mechanizable judgement and workflow guidance.
+- [`instructions/`](./instructions) — Generated GitHub Copilot projections compiled from `rules/` by `python3 tools/yoke_ctl.py rules-sync`.
+- [`skills/`](./skills) — Compact workflow skills (`sprint`, `auto-sprint`, `discover`, `refine`, `arch-cyber-review`, `dor-dod`, `implement-slices`, `implement-unit`, `parallel-worktree`, `review`, `address-review`, `pr-description`, `publish-pr`, `bug`, `tdd`, `domain-modelling`, `retro`, `trello-cards`).
+- [`tools/yoke_ctl.py`](./tools/yoke_ctl.py) — Stdlib Python CLI replacing prose validation checklists (rule sync, Conventional Commits, intent word limit, glossary/ADR validation, exploration brief, spec/DAG slice ordering, Fibonacci Trello titles, git branch/worktree primitives, and repo audit).
+- [`tools/context_benchmark.py`](./tools/context_benchmark.py) — Empirical context-budget ledger and deterministic ablation grader.
+- [`scripts/`](./scripts) — Symlink setup scripts (`setup-copilot.{sh,ps1}`, `setup-antigravity.{sh,ps1}`).
+- [`docker-compose.yml`](./docker-compose.yml) / [`config.yaml`](./config.yaml) — Local `llama-swap` hosting.
 
----
-
-## 🚀 What It Actually Contains
-
-- **Copilot configuration** — `copilot-instructions.md` and the [`instructions/`](./instructions) and [`skills/`](./skills) folders that GitHub Copilot loads via symlinks inside `~/.copilot`.
-- **Antigravity plugin configuration** — [`plugin.json`](./plugin.json), [`rules/`](./rules) (using Antigravity `trigger` / `globs` frontmatter to mirror `instructions/`), and [`skills/`](./skills) symlinked into `~/.gemini/config/plugins/yoke`.
-- **Setup helpers** — symlink setup scripts under [`scripts/`](./scripts).
-- **Local model hosting** — a [`docker-compose.yml`](./docker-compose.yml) running [llama-swap](https://github.com/mostlygeek/llama-swap) plus a [`config.yaml`](./config.yaml) for model selection.
-- **Room for more services** — today it is mostly LLMs; tomorrow it might be Portainer, or whatever else I am debugging.
-
----
-
-## ⚙️ Getting It Working
-
-There are two setup scripts. Run the ones you need:
-
-| Script                                                                                                | What It Does                                                                                                   | Heads Up                                                                 |
-| ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| [`setup-copilot.sh`](./scripts/setup-copilot.sh) / [`setup-copilot.ps1`](./scripts/setup-copilot.ps1) | Symlinks `~/.copilot/skills`, `~/.copilot/instructions`, and `~/.copilot/copilot-instructions.md` to this repo | Backs up any existing files with those names. Read the script first.     |
-| [`setup-antigravity.sh`](./scripts/setup-antigravity.sh) / [`setup-antigravity.ps1`](./scripts/setup-antigravity.ps1) | Symlinks `plugin.json`, `skills`, and `rules` into `~/.gemini/config/plugins/yoke`                             | Backs up any existing files with those names. Read the script first.     |
-
-Prerequisites:
-
-- Git
-- VS Code with the GitHub Copilot extension
-- On Windows: Developer Mode enabled, or run PowerShell as Administrator
-
-Clone somewhere permanent — the symlink will point there:
+## Setup & Verification
 
 ```bash
-git clone <repo-url> ~/repos/yoke
-cd ~/repos/yoke
-```
+# Sync generated Copilot instructions and run full checks
+python3 tools/yoke_ctl.py rules-sync
+python3 tools/yoke_ctl.py audit-repo
+python3 -m unittest discover -s tests -v
 
-**macOS / Linux:**
-
-```bash
-chmod +x scripts/setup-copilot.sh scripts/setup-antigravity.sh
+# Link into ~/.copilot or ~/.gemini/config/plugins/yoke
 ./scripts/setup-copilot.sh
 ./scripts/setup-antigravity.sh
 ```
-
-**Windows:**
-
-```powershell
-.\scripts\setup-copilot.ps1
-.\scripts\setup-antigravity.ps1
-```
-
-`setup-copilot` ensures `~/.copilot` exists, then symlinks the skills folder, instructions folder, and root copilot instructions file from this repo. Existing files at those paths are backed up.
-
-Verify it:
-
-```bash
-# macOS / Linux
-ls -la ~/.copilot
-ls -la ~/.gemini/config/plugins/yoke
-
-# Windows
-Get-ChildItem ~/.copilot
-Get-ChildItem ~/.gemini/config/plugins/yoke
-```
-
-Then restart VS Code and open a Copilot chat. Your custom instructions should now be in context.
-
----
-
-## 📝 Resources
-
-- [Matt Pocock Skills](https://github.com/mattpocock/skills)
-- [llama-swap](https://github.com/mostlygeek/llama-swap)

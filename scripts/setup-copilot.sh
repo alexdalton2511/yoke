@@ -5,14 +5,20 @@ COPILOT_DIR="$HOME/.copilot"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-ITEMS=("skills" "instructions" "copilot-instructions.md")
+COPILOT_TARGETS=(
+    "skills:$REPO_DIR/skills"
+    "instructions:$REPO_DIR/instructions"
+    "copilot-instructions.md:$REPO_DIR/instructions/copilot.instructions.md"
+)
 
 echo "Yoke Agentic Workflows — Copilot Setup"
 echo "======================================="
 echo ""
 echo "This script creates the following symlinks inside ~/.copilot:"
-for item in "${ITEMS[@]}"; do
-    echo "  - $item → $REPO_DIR/$item"
+for entry in "${COPILOT_TARGETS[@]}"; do
+    item="${entry%%:*}"
+    target="${entry#*:}"
+    echo "  - $item → $target"
 done
 echo ""
 
@@ -54,7 +60,7 @@ backup_item() {
 
 link_item() {
     local item="$1"
-    local target="$REPO_DIR/$item"
+    local target="$2"
     local link="$COPILOT_DIR/$item"
 
     if [ -L "$link" ]; then
@@ -83,8 +89,10 @@ fi
 
 setup_copilot_dir
 
-for item in "${ITEMS[@]}"; do
-    link_item "$item"
+for entry in "${COPILOT_TARGETS[@]}"; do
+    item="${entry%%:*}"
+    target="${entry#*:}"
+    link_item "$item" "$target"
 done
 
 echo ""

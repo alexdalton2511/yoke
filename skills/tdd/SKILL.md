@@ -5,34 +5,14 @@ description: Test-driven development. Use when the user wants to build features 
 
 # Test-Driven Development
 
-TDD is the red → green loop. This skill is the reference that makes that loop produce tests worth keeping: what a good test is, where tests go, the anti-patterns, and the rules of the loop. Every section applies on every cycle: consult them before and during the loop, not after.
+Red → green loop anchored on public seams. Read `GLOSSARY.md` and relevant `docs/adr/` first so test names match domain language and settled decisions.
 
-When exploring the codebase, read `GLOSSARY.md` (if it exists) so test names and interface vocabulary match the project's domain language, and respect ADRs in the area you're touching.
+## Rules of the Loop
+- **Pre-agreed seams only**: Write down the public boundary under test (with one-line notes on what it catches/misses) and confirm it before writing tests. Prefer deep modules with narrow public interfaces.
+- **Red before green**: One seam, one failing test, one minimal implementation per vertical slice. Defer refactoring to `review`.
+- **Independent oracles**: Assert against known-good literals, worked examples, or specs—never tautologically recompute expected values using production logic.
+- **Observable behavior**: Test what callers observe through public APIs, not private methods, call counts, or side-channel DB peeks.
 
-## What a good test is
-
-Tests verify behavior through public interfaces, not implementation details. Code can change entirely; tests shouldn't. A good test reads like a specification: "user can checkout with valid cart" tells you exactly what capability exists, and it survives refactors because it doesn't care about internal structure.
-
-See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking guidelines.
-
-## Seams: where tests go
-
-A **seam** is the public boundary you test at: the interface where you observe behavior without reaching inside. Tests live at seams, never against internals.
-
-**Test only at pre-agreed seams.** Before writing any test, write down the seams under test and confirm them with the user. No test is written at an unconfirmed seam. You can't test everything, so agreeing the seams up front is how testing effort lands on the critical paths and complex logic instead of every edge case.
-
-Ask: "What's the public interface, and which seams should we test?" Give each proposed seam a one-line note on what it catches and what it misses.
-
-When the shape of that interface is itself in question (how deep the module is, where the seam belongs, what the interface should expose), favor **deep modules**: a narrow, stable public interface hiding substantial internal complexity. Anchor tests on high-leverage public seams rather than shallow pass-through wrappers or internal adapters.
-
-## Anti-patterns
-
-- **Implementation-coupled**: mocks internal collaborators, tests private methods, or verifies through a side channel (querying the database instead of using the interface). The tell: the test breaks when you refactor but behavior hasn't changed.
-- **Tautological**: the assertion recomputes the expected value the way the code does (`expect(add(a, b)).toBe(a + b)`, a snapshot derived by hand the same way, a constant asserted equal to itself), so it passes by construction and can never disagree with the code. Expected values must come from an independent source of truth: a known-good literal, a worked example, the spec.
-- **Horizontal slicing**: writing all tests first, then all implementation. Bulk tests verify _imagined_ behavior: you test the _shape_ of things rather than user-facing behavior, the tests go insensitive to real changes, and you commit to test structure before understanding the implementation. Work in **vertical slices** instead: one test → one implementation → repeat, each test a **tracer bullet** that responds to what the last cycle taught you.
-
-## Rules of the loop
-
-- **Red before green.** Write the failing test first, then only enough code to pass it. Don't anticipate future tests or add speculative features.
-- **One slice at a time.** One seam, one test, one minimal implementation per cycle.
-- **Refactoring is not part of the loop.** It belongs to the review stage (see the `review` skill), not the red → green implementation cycle.
+## Boundary Mocking
+- Mock **system boundaries only**: external APIs, databases (prefer test DB when sociable), time/randomness, and file system. Do not mock internal collaborators you control.
+- Use dependency injection for external dependencies and prefer operation-specific SDK-style methods (one shape per mock, no conditional branching inside mocks) over generic fetchers.

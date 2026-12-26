@@ -5,27 +5,7 @@ description: "Retrospective: Extract patterns from session human-in-the-loop tur
 
 # Retrospective
 
-Turn session friction and human steering into durable, minimal instruction or skill updates.
-
-## Inputs & Context
-
-- Current session's human-in-the-loop turns (corrections, repeated clarifications, mid-flight scope redirects, rejected proposals, explicit preferences).
-- Target files: `rules/*.md`, `instructions/*.md`, `skills/*/SKILL.md` (mirror changes between `rules/` and `instructions/` when updating shared standards).
-
-## Process
-
-1. **Mine Human Turns**: Scan session turns for:
-   - Repeated corrections or missing invariants.
-   - Ambiguities that required steering.
-   - Workflows that drifted from intended engineering standards.
-   - Skip one-off, task-specific, or already-enforced rules.
-2. **Distill to Canonical Terms**: Compress each durable pattern into a single terse rule using high-semantic-density engineering terminology (e.g., *Idempotent Consumer*, *Domain-Driven Design*, *Entity*, *Value Object*, *Bounded Context*, *Tracer Bullet*, *Seam*, *Fail-Fast*).
-3. **Propose Targeted Edits**: For each candidate, present:
-   - **Signal**: brief quote/summary of the human-in-the-loop turn(s).
-   - **Target**: exact instruction or skill file + section.
-   - **Options**: 2–3 ways to encode (or skip) + **Preferred** diff (minimal lines, zero fluff).
-4. **Apply Approved Only**: Edit only files/diffs explicitly approved by the user.
-
-## Exit Gate
-
-Present proposed updates and await user selection before mutating any instruction or skill file.
+1. **Mine Turns**: Scan human-in-the-loop turns for repeated corrections, missing invariants, or workflow drift. Skip one-off or already-enforced rules.
+2. **Compress**: Distill each durable pattern into one terse rule using canonical terms (or, better, an executable check/lint/test).
+3. **Propose**: Present **Signal**, **Target** (`rules/*.md` or `skills/*/SKILL.md`; run `python3 tools/yoke_ctl.py rules-sync` after rule edits), and 2–3 options + **Preferred** minimal diff.
+4. **Apply Approved Only**: Edit only user-approved items and verify with `python3 tools/yoke_ctl.py audit-repo`.

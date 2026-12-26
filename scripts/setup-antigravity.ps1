@@ -1,10 +1,7 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 $ErrorActionPreference = "Stop"
 
-$RepoDir = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-if (-not $RepoDir) {
-    $RepoDir = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-}
+$RepoDir = Split-Path -Parent $PSScriptRoot
 $PluginDir = Join-Path $env:USERPROFILE ".gemini\config\plugins\yoke"
 
 $Items = @("plugin.json", "skills", "rules")

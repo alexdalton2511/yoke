@@ -1,20 +1,21 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 $ErrorActionPreference = "Stop"
 
-$RepoDir = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-if (-not $RepoDir) {
-    $RepoDir = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-}
+$RepoDir = Split-Path -Parent $PSScriptRoot
 $CopilotDir = Join-Path $env:USERPROFILE ".copilot"
 
-$Items = @("skills", "instructions", "copilot-instructions.md")
+$Items = @(
+    @{ Name = "skills"; Target = (Join-Path $RepoDir "skills") },
+    @{ Name = "instructions"; Target = (Join-Path $RepoDir "instructions") },
+    @{ Name = "copilot-instructions.md"; Target = (Join-Path $RepoDir "instructions\copilot.instructions.md") }
+)
 
 Write-Host "Yoke Agentic Workflows - Copilot Setup" -ForegroundColor Cyan
 Write-Host "=======================================" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "This script creates the following symlinks inside ~/.copilot:"
 foreach ($item in $Items) {
-    Write-Host "  - $item → $RepoDir\$item"
+    Write-Host "  - $($item.Name) → $($item.Target)"
 }
 Write-Host ""
 
@@ -80,8 +81,7 @@ function Backup-Item($Name) {
     Write-Host "  Backed up existing $Name → $Backup"
 }
 
-function Link-Item($Name) {
-    $Target = Join-Path $RepoDir $Name
+function Link-Item($Name, $Target) {
     $Link = Join-Path $CopilotDir $Name
 
     if (Test-Path $Link) {
@@ -113,7 +113,7 @@ if ($SetupCopilot -notmatch '^[Yy]$') {
 Ensure-CopilotDir
 
 foreach ($item in $Items) {
-    Link-Item $item
+    Link-Item $item.Name $item.Target
 }
 
 Write-Host ""
