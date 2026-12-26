@@ -24,11 +24,12 @@ Clarify scope, domain terms, constraints, and seams up front, capturing reposito
    - State the constraint or ambiguity.
    - List 2–3 concrete options.
    - Mark ≥1 **Preferred** option with rationale.
+   - In `mode: autonomous`, self-select **Preferred** for non-blocking ambiguities, record each assumption + rationale in `sprint-state.md`, and advance without pausing.
 4. **Lock boundaries**: Agree on constraints, tradeoffs, and explicit out-of-scope items.
-5. **Maintain domain model**: Record resolved terms in `GLOSSARY.md` (no implementation details). Record hard-to-reverse, non-obvious tradeoff decisions in `docs/adr/`.
+5. **Maintain domain model**: Before the first in-repo edit, if currently on `main`, run `git fetch origin main` and create `.worktrees/<slug>` on `<type>/<slug>` from `origin/main` (recording `worktree_path`, `branch`, and `base: origin/main` in `sprint-state.md`). Record resolved terms in `GLOSSARY.md` (no implementation details). Record hard-to-reverse, non-obvious tradeoff decisions in `docs/adr/`.
 6. **Checkpoint**: Update session scratch `sprint-state.md` (`phase: discover`, `status: complete`, key decisions, resolved `exploration.md` path).
 7. **Repeat as needed**: Iterate through targeted exploration, proposal Q&A, and boundary locking until the domain model is complete and the brief is unambiguous.
 
 ## Exit Gate
 
-Unless running inside `sprint`, present a concise summary (Scope, Constraints, Tradeoffs, Exploration status) and ask the user to **proceed to `refine`** (or revisit discovery).
+When standalone, present a concise summary (Scope, Constraints, Tradeoffs, Exploration status) and ask the user to **proceed to `refine`** (or revisit discovery).

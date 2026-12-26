@@ -25,4 +25,4 @@ Generate a concise, copyable pull request summary explaining behavioral and arch
 
 ## Exit Gate
 
-Present copyable PR description. If the user wants edits or earlier-phase rework, offer to **return to any prior phase**; otherwise sprint complete.
+Present copyable PR description. If the user wants edits or earlier-phase rework, offer to **return to any prior phase**; otherwise sprint complete. When orchestrated by `sprint` or `auto-sprint`, pass the formatted summary to `publish-pr` (confirm before pushing in `mode: interactive`; proceed automatically in `mode: autonomous`).

@@ -28,4 +28,4 @@ Final human alignment gate before implementation begins.
 
 ## Exit Gate
 
-Even inside `sprint`, pause for user confirmation of intent. Once confirmed, proceed to **`implement-slices`** (or return to `refine` / `arch-cyber-review` if intent mismatches).
+Even inside `sprint`, pause for user confirmation of intent. Once confirmed, proceed to **`implement-slices`** (or return to `refine` / `arch-cyber-review` if intent mismatches). In `mode: autonomous`, record the `≤15`-word derived intent and DoD in `sprint-state.md` and auto-proceed to `implement-slices` if DoR passes (halt only if DoR fails).

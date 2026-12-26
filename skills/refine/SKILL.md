@@ -18,6 +18,7 @@ Synthesize discovery decisions into a durable spec, public test seams, and an or
    - Propose highest public test seams (prefer existing seams; ideal = 1).
    - Partition work into independent **tracer-bullet vertical slices** (narrow but complete end-to-end path across every layer, verifiable alone, sized for one self-contained implementation unit, prefactoring first) with explicit blocking edges. For wide mechanical refactors whose blast radius breaks thousands of call sites at once, sequence as **expand–contract** instead.
    - Frame any open slice or seam choices as proposals with options + **Preferred**.
+   - In `mode: autonomous`, self-select **Preferred** seams/slices, record assumptions in `## Further Notes` and `sprint-state.md`, and advance.
 3. **Generate Copyable Acceptance Criteria**: Emit a clean, human-readable markdown code block of Given/When/Then or checklist ACs ready to paste directly into a ticket.
 4. **Maintain Model & Context**: Update `GLOSSARY.md` / `docs/adr/` if new terms or decisions emerged. Overwrite affected sections of `exploration.md` in place if new seams were identified.
 5. **Checkpoint**: Update session scratch `sprint-state.md` (`phase: refine`, spec path, slice graph).
@@ -79,4 +80,4 @@ Any additional context or open notes.
 
 ## Exit Gate
 
-Unless running inside `sprint`, output the copyable AC block and ask the user to **proceed to `arch-cyber-review`** or **return to `discover`**.
+When standalone, output the copyable AC block and ask the user to **proceed to `arch-cyber-review`** or **return to `discover`**.

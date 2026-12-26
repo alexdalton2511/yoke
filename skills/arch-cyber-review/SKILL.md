@@ -29,10 +29,10 @@ Audit and harden the spec against repository architecture, settled ADRs, and sec
 
 1. Audit spec against both axes.
 2. For each gap or risk, propose a concrete spec hardening with options + **Preferred** fix.
-3. Apply approved hardenings directly to `docs/specs/<slug>.md`. Record any new architectural tradeoff in `docs/adr/`.
+3. Apply approved hardenings directly to `docs/specs/<slug>.md`. Record any new architectural tradeoff in `docs/adr/`. In `mode: autonomous`, apply **Preferred** hardenings directly, log assumptions in `sprint-state.md`, and advance (halt only on unresolvable ADR or security blockers).
 4. Overwrite affected sections of `exploration.md` in place if security or architectural boundaries changed.
 5. Update session scratch `sprint-state.md` (`phase: arch-cyber-review`).
 
 ## Exit Gate
 
-Unless running inside `sprint`, list hardened items and ask the user to **proceed to `dor-dod`** or **return to `refine` / `discover`**.
+When standalone, list hardened items and ask the user to **proceed to `dor-dod`** or **return to `refine` / `discover`**.

@@ -26,4 +26,4 @@ Execute the spec's vertical slices in dependency order on the active feature bra
 
 ## Exit Gate
 
-Unless running inside `sprint`, summarize completed slice commits + test status and ask the user to **proceed to `review`** (or **return to `refine`** if scope shifted).
+When standalone, summarize completed slice commits + test status and ask the user to **proceed to `review`** (or **return to `refine`** if scope shifted).

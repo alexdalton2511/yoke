@@ -13,7 +13,7 @@ Resolve accepted review findings with bounded context and full DoD verification.
 
 ## Process
 
-1. **Confirm Scope**: If any accepted review finding has ambiguous fix options, propose options + **Preferred** before editing.
+1. **Confirm Scope**: If any accepted review finding has ambiguous fix options, propose options + **Preferred** before editing. In `mode: autonomous`, self-select **Preferred** for each accepted finding and advance.
 2. **Apply Fixes via `implement-unit` (Delegated)**:
    - Assemble a **Unit Context Pack** containing accepted findings, spec/ADR pointers, and `exploration.md` (no redundant repository re-exploration).
    - Spawn a fresh-context `self` subagent running `implement-unit` (use `workspace: "inherit"` on the feature branch for a single batch, or parallel `workspace: "share"` subagents integrated back onto the feature branch when findings span disjoint modules) through Red → Green TDD for behavioral fixes, full test/typecheck/formatter/analyzer verification, and a Conventional Commit checkpoint.
@@ -22,4 +22,4 @@ Resolve accepted review findings with bounded context and full DoD verification.
 
 ## Exit Gate
 
-Unless running inside `sprint`, report resolved findings + green verification and ask the user to **proceed to `squash-commit`** (or **return to `review`** for re-check).
+When standalone, report resolved findings + green verification and ask the user to **proceed to `squash-commit`** (or **return to `review`** for re-check).

@@ -9,13 +9,14 @@ Sequence phases 1–9 in order while keeping context compact through out-of-repo
 
 ## Phase Chain
 
-1. `discover` → 2. `refine` → 3. `arch-cyber-review` → 4. `dor-dod` → 5. `implement-slices` → 6. `review` → 7. `address-review` → 8. `squash-commit` → 9. `pr-description` → (optional) `retro`
+1. `discover` → 2. `refine` → 3. `arch-cyber-review` → 4. `dor-dod` → 5. `implement-slices` → 6. `review` → 7. `address-review` → 8. `squash-commit` → 9. `pr-description` → (optional) `publish-pr` → (optional) `retro`
 
 ## Workflow Rules
 
 - **Session Scratch Storage**: Store `sprint-state.md` and `exploration.md` in the out-of-repo session scratch directory (Antigravity: `<Artifact Directory>/scratch/`; Copilot: session `files/` directory). Never write or commit them inside the git working tree.
 - **Context Isolation**: Orchestrator shares a single conversation window across planning and execution; delegate heavy exploration (`discover`), slice execution (`implement-slices`), 3-axis diff review (`review`), and review fixes (`address-review`) to fresh-context subagents so the coordinator stays compact and avoids compaction. Keep planning, human gates, and narrow single-file lookups inline.
 - **State & Backtracking**: Maintain `sprint-state.md` (current phase, `<slug>`, `<base>`, `≤15`-word confirmed intent, DoD, slice graph status + commit SHAs, review status). The user may jump back to any prior phase at any time; resume forward from that phase and invalidate only downstream artifacts affected by the change.
+- **Branch Isolation**: Never edit or commit on `main`. Once `<slug>` is known in `discover` (before the first in-repo edit), if on `main`, fetch `origin/main` and create `.worktrees/<slug>` on `<type>/<slug>` from `origin/main`, recording `worktree_path`, `branch`, and `base: origin/main` in `sprint-state.md`.
 - **Exploration Brief**: Maintain `exploration.md` (`≤120` lines, overwritten in place) across all phases so downstream phases and implementation units never re-scan the repository.
 - **Domain Model**: Continuously read and update `GLOSSARY.md` (or `GLOSSARY-MAP.md`) and `docs/adr/` across phases.
 - **Proposal Framing**: Frame every user question as concrete options plus at least one **Preferred** option with concise rationale.

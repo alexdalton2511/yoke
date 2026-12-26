@@ -20,8 +20,9 @@ Consolidate all feature branch changes ahead of `<base>` into one verified Conve
 3. **Commit Message (Conventional Commits)**:
    - Format: `<type>: <description>` (`feat|fix|test|refactor|docs|chore`), subject `≤50` chars, no body.
    - If user preference or message choice is ambiguous, propose candidate message(s) + **Preferred**.
+   - In `mode: autonomous`, select the **Preferred** Conventional Commit subject and advance.
 4. **Checkpoint**: Update session scratch `sprint-state.md` (`phase: squash-commit`, commit SHA) if active.
 
 ## Exit Gate
 
-Unless running inside `sprint`, show `git log -1 --stat` and ask the user to **proceed to `pr-description`** (or **return to `address-review`**).
+When standalone, show `git log -1 --stat` and ask the user to **proceed to `pr-description`** (or **return to `address-review`**).
