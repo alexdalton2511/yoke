@@ -17,7 +17,7 @@ Lightweight two-gate workflow for isolated defects, with clean escalation into `
 
 ## Gate 2 — Fix & Verify
 
-1. **Implement**: Never edit or commit on `main`; if on `main`, fetch `origin/main` and create `.worktrees/<slug>` on `fix/<slug>` from `origin/main` first. Assemble a **Unit Context Pack** (failing invariant, agreed regression seam, `exploration.md`, `GLOSSARY.md` + relevant `docs/adr/`) and execute `implement-unit` on the active fix branch.
+1. **Implement**: Never edit or commit on `main`; if on `main`, run `git fetch origin main` and checkout `fix/<slug>` from `origin/main` (`git checkout -b fix/<slug> origin/main`) first. Assemble a **Unit Context Pack** (failing invariant, agreed regression seam, `exploration.md`, `GLOSSARY.md` + relevant `docs/adr/`) and execute `implement-unit` on the active fix branch.
 2. **Review**: Run `review` against the fix diff (Spec axis verifies bug invariant + regression test).
 3. **Address Findings**: If actionable findings exist, run `address-review`.
-4. **Finalize**: Run `squash-commit` (`fix: <description>`), then offer `pr-description` / `publish-pr` / `retro`.
+4. **Finalize**: Keep atomic Conventional Commits on the fix branch (`main` uses squash merge), then offer `pr-description` / `publish-pr` / `retro`.

@@ -1,6 +1,6 @@
 ---
 name: pr-description
-description: "Phase 9 (PR Description): Generate concise, copyable bullet-point PR description explaining how the system changed, not what."
+description: "Phase 8 (PR Description): Generate a Conventional Commit PR title and concise, copyable bullet-point PR description explaining how the system changed, not what."
 ---
 
 # PR Description
@@ -9,7 +9,7 @@ Generate a concise, copyable pull request summary explaining behavioral and arch
 
 ## Inputs & Context
 
-- Single feature commit (`git show HEAD`), `docs/specs/<slug>.md`, `docs/adr/`, and session scratch `sprint-state.md` (confirmed intent, if active).
+- Feature branch diff against `<base>` (`git diff <base>...HEAD`, `git log <base>..HEAD --oneline`), `docs/specs/<slug>.md`, `docs/adr/`, and session scratch `sprint-state.md` (confirmed intent, if active).
 
 ## Rules
 
@@ -19,10 +19,11 @@ Generate a concise, copyable pull request summary explaining behavioral and arch
 
 ## Process
 
-1. Synthesize intent + commit diff + ADRs into 3–7 high-signal bullets grouped at most into **System Change** and **Verification**.
-2. Output as a copyable markdown block.
-3. Update session scratch `sprint-state.md` (`phase: pr-description`, `status: complete`) if active.
+1. Verify clean feature branch state: no untracked scratch/temp files, no leftover parallel worktrees, all intended changes committed ahead of `<base>`, and DoD checks green.
+2. Draft a Conventional Commit PR title (`<type>: <description>`, `≤50` chars, for squash merge onto `main`) and synthesize intent + branch diff (`<base>...HEAD`) + ADRs into 3–7 high-signal bullets grouped at most into **System Change** and **Verification**.
+3. Output the PR title and copyable markdown description block.
+4. Update session scratch `sprint-state.md` (`phase: pr-description`, `pr_title`, `status: complete`) if active.
 
 ## Exit Gate
 
-Present copyable PR description. If the user wants edits or earlier-phase rework, offer to **return to any prior phase**; otherwise sprint complete. When orchestrated by `sprint` or `auto-sprint`, pass the formatted summary to `publish-pr` (confirm before pushing in `mode: interactive`; proceed automatically in `mode: autonomous`).
+Present the PR title and copyable PR description. If the user wants edits or earlier-phase rework, offer to **return to any prior phase**; otherwise sprint complete. When orchestrated by `sprint` or `auto-sprint`, pass the PR title and formatted summary to `publish-pr` (confirm before pushing in `mode: interactive`; proceed automatically in `mode: autonomous`).

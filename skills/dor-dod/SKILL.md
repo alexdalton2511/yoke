@@ -20,7 +20,7 @@ Final human alignment gate before implementation begins.
    - `exploration.md` complete enough for zero-re-exploration implementation.
    - Feature branch / `<base>` ref identified.
 2. **Establish Definition of Done (DoD)**:
-   - Propose concrete DoD checklist (all slice tests pass via TDD, typecheck/lint/build green, review findings resolved, `GLOSSARY.md` & `docs/adr/` current, single feature commit). Offer options if scope-specific gates apply + **Preferred**.
+   - Propose concrete DoD checklist (all slice tests pass via TDD, typecheck/lint/build green, review findings resolved, `GLOSSARY.md` & `docs/adr/` current, clean feature branch with atomic Conventional Commits). Offer options if scope-specific gates apply + **Preferred**.
 3. **Confirm Intent (Mandatory Human Gate)**:
    - State the **intent behind the change in as few words as possible** (1 crisp sentence, `≤15` words).
    - Ask the user to confirm intent + DoR/DoD before implementation begins.

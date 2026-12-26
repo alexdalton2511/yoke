@@ -30,4 +30,4 @@ Three-axis diff review comparing `HEAD` against a fixed base ref, keeping axes s
 
 ## Exit Gate
 
-When standalone, ask the user to **proceed to `address-review`** (or skip to `squash-commit` if zero actionable findings, or **return to `implement-slices`**).
+When standalone, ask the user to **proceed to `address-review`** (or skip to `pr-description` if zero actionable findings, or **return to `implement-slices`**).
