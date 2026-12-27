@@ -479,34 +479,125 @@ def worktree_verify_clean(repo: Path) -> list[str]:
     return errors
 
 
+def compute_repo_budget(repo_root: Path) -> dict[str, Any]:
+    """Compute byte sizes, estimated tokens, and budget headroom for rules/ and skills/."""
+    rules_dir = repo_root / "rules"
+    rule_entries: list[dict[str, Any]] = []
+    global_bytes = 0
+    rules_bytes = 0
+    if rules_dir.exists():
+        for path in sorted(rules_dir.glob("*.md")):
+            size = len(_safe_read_text(path).encode("utf-8"))
+            rules_bytes += size
+            if path.name == "global.md":
+                global_bytes = size
+            rule_entries.append(
+                {
+                    "path": path.relative_to(repo_root).as_posix(),
+                    "trigger": "always_on" if path.name == "global.md" else "glob",
+                    "bytes": size,
+                    "est_tokens": size // 4,
+                }
+            )
+
+    skills_dir = repo_root / "skills"
+    skill_entries: list[dict[str, Any]] = []
+    total_skills_bytes = 0
+    if skills_dir.exists():
+        for md_path in sorted(skills_dir.rglob("*.md")):
+            size = len(_safe_read_text(md_path).encode("utf-8"))
+            total_skills_bytes += size
+            if md_path.name == "SKILL.md":
+                skill_entries.append(
+                    {
+                        "path": md_path.relative_to(repo_root).as_posix(),
+                        "bytes": size,
+                        "est_tokens": size // 4,
+                        "budget_bytes": BUDGET_MAX_SINGLE_SKILL_BYTES,
+                        "headroom_bytes": BUDGET_MAX_SINGLE_SKILL_BYTES - size,
+                    }
+                )
+
+    return {
+        "always_on": {
+            "path": "rules/global.md",
+            "bytes": global_bytes,
+            "est_tokens": global_bytes // 4,
+        },
+        "rules": {
+            "bytes": rules_bytes,
+            "est_tokens": rules_bytes // 4,
+            "budget_bytes": BUDGET_MAX_RULES_BYTES,
+            "headroom_bytes": BUDGET_MAX_RULES_BYTES - rules_bytes,
+            "files": rule_entries,
+        },
+        "skills": {
+            "bytes": total_skills_bytes,
+            "est_tokens": total_skills_bytes // 4,
+            "budget_bytes": BUDGET_MAX_TOTAL_SKILLS_BYTES,
+            "headroom_bytes": BUDGET_MAX_TOTAL_SKILLS_BYTES - total_skills_bytes,
+            "skill_files": skill_entries,
+        },
+    }
+
+
+def format_budget_report(budget: dict[str, Any]) -> str:
+    """Format a deterministic budget report from `compute_repo_budget` output."""
+    always_on = budget["always_on"]
+    rules = budget["rules"]
+    skills = budget["skills"]
+    lines = [
+        "Budget report (est. tokens = bytes // 4):",
+        f"always_on ({always_on['path']}): {always_on['bytes']}B (~{always_on['est_tokens']} tok)",
+        (
+            f"rules/ total: {rules['bytes']}B / {rules['budget_bytes']}B "
+            f"(~{rules['est_tokens']} tok, headroom {rules['headroom_bytes']}B)"
+        ),
+    ]
+    for entry in rules["files"]:
+        lines.append(
+            f"  - {entry['path']} [{entry['trigger']}]: {entry['bytes']}B (~{entry['est_tokens']} tok)"
+        )
+    lines.append(
+        f"skills/ total: {skills['bytes']}B / {skills['budget_bytes']}B "
+        f"(~{skills['est_tokens']} tok, headroom {skills['headroom_bytes']}B)"
+    )
+    lines.append(f"SKILL.md files (cap {BUDGET_MAX_SINGLE_SKILL_BYTES}B each):")
+    for entry in skills["skill_files"]:
+        lines.append(
+            f"  - {entry['path']}: {entry['bytes']}B "
+            f"(~{entry['est_tokens']} tok, headroom {entry['headroom_bytes']}B)"
+        )
+    return "\n".join(lines)
+
+
 def audit_yoke_repo(repo_root: Path) -> list[str]:
     """Validate rules sync, skill frontmatter, links, setup script targets, and byte budgets."""
     errors: list[str] = []
     errors.extend(sync_rules(repo_root, check_only=True))
 
-    rules_bytes = sum(
-        len(_safe_read_text(path).encode("utf-8"))
-        for path in sorted((repo_root / "rules").glob("*.md"))
-    )
+    budget = compute_repo_budget(repo_root)
+    rules_bytes = budget["rules"]["bytes"]
     if rules_bytes > BUDGET_MAX_RULES_BYTES:
         errors.append(f"rules/ size {rules_bytes}B exceeds budget {BUDGET_MAX_RULES_BYTES}B.")
 
     skills_dir = repo_root / "skills"
-    skill_files = sorted(skills_dir.rglob("*.md"))
-    total_skills_bytes = 0
-    for md_path in skill_files:
-        text = _safe_read_text(md_path)
-        size = len(text.encode("utf-8"))
-        total_skills_bytes += size
-        if md_path.name == "SKILL.md":
-            meta, _ = _split_frontmatter(text)
-            if not meta.get("name") or not meta.get("description"):
-                errors.append(f"{md_path.relative_to(repo_root)}: missing name or description frontmatter.")
-            if size > BUDGET_MAX_SINGLE_SKILL_BYTES:
-                errors.append(
-                    f"{md_path.relative_to(repo_root)}: size {size}B exceeds budget {BUDGET_MAX_SINGLE_SKILL_BYTES}B."
-                )
+    skill_sizes = {entry["path"]: entry["bytes"] for entry in budget["skills"]["skill_files"]}
+    if skills_dir.exists():
+        for md_path in sorted(skills_dir.rglob("*.md")):
+            if md_path.name == "SKILL.md":
+                rel = md_path.relative_to(repo_root).as_posix()
+                text = _safe_read_text(md_path)
+                meta, _ = _split_frontmatter(text)
+                if not meta.get("name") or not meta.get("description"):
+                    errors.append(f"{rel}: missing name or description frontmatter.")
+                size = skill_sizes[rel]
+                if size > BUDGET_MAX_SINGLE_SKILL_BYTES:
+                    errors.append(
+                        f"{rel}: size {size}B exceeds budget {BUDGET_MAX_SINGLE_SKILL_BYTES}B."
+                    )
 
+    total_skills_bytes = budget["skills"]["bytes"]
     if total_skills_bytes > BUDGET_MAX_TOTAL_SKILLS_BYTES:
         errors.append(
             f"skills/ total size {total_skills_bytes}B exceeds budget {BUDGET_MAX_TOTAL_SKILLS_BYTES}B."
@@ -596,7 +687,8 @@ def _build_parser() -> argparse.ArgumentParser:
     wt_clean.add_argument("unit_ids", nargs="+")
     wt_sub.add_parser("verify-clean")
 
-    sub.add_parser("audit-repo")
+    p_audit = sub.add_parser("audit-repo")
+    p_audit.add_argument("--report", action="store_true")
     return parser
 
 
@@ -668,6 +760,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.wt_command == "verify-clean":
             return _report_errors(worktree_verify_clean(args.repo), "Worktrees are clean.")
     if args.command == "audit-repo":
+        if args.report:
+            print(format_budget_report(compute_repo_budget(args.repo_root)))
         return _report_errors(audit_yoke_repo(args.repo_root), "Yoke repo audit passed.")
     return 1
 

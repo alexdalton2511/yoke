@@ -1,3 +1,7 @@
 ## Local configuration
 main.code-workspace
 session-state
+
+## Python
+__pycache__/
+*.py[cod]

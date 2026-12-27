@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import subprocess
 import sys
 import tempfile
@@ -212,6 +214,65 @@ Offline mode.
 
             yoke_ctl.worktree_cleanup(repo, ["u1", "u2"])
             self.assertEqual(yoke_ctl.worktree_verify_clean(repo), [])
+
+    def test_compute_and_format_repo_budget_reports_always_on_rules_and_skills(self) -> None:
+        budget = yoke_ctl.compute_repo_budget(YOKE_ROOT)
+        self.assertGreater(budget["always_on"]["bytes"], 0)
+        self.assertEqual(budget["always_on"]["est_tokens"], budget["always_on"]["bytes"] // 4)
+        self.assertEqual(
+            budget["rules"]["bytes"],
+            sum(item["bytes"] for item in budget["rules"]["files"]),
+        )
+        self.assertEqual(
+            budget["rules"]["headroom_bytes"],
+            yoke_ctl.BUDGET_MAX_RULES_BYTES - budget["rules"]["bytes"],
+        )
+        self.assertEqual(
+            budget["skills"]["headroom_bytes"],
+            yoke_ctl.BUDGET_MAX_TOTAL_SKILLS_BYTES - budget["skills"]["bytes"],
+        )
+        retro_entry = next(
+            (item for item in budget["skills"]["skill_files"] if item["path"] == "skills/retro/SKILL.md"),
+            None,
+        )
+        self.assertIsNotNone(retro_entry)
+        assert retro_entry is not None
+        self.assertGreater(retro_entry["headroom_bytes"], 0)
+
+        report = yoke_ctl.format_budget_report(budget)
+        self.assertIn("always_on (rules/global.md)", report)
+        self.assertIn("rules/ total:", report)
+        self.assertIn("skills/ total:", report)
+        self.assertIn("skills/retro/SKILL.md", report)
+
+    def test_audit_repo_report_cli_prints_budget_on_pass_and_fail(self) -> None:
+        stdout_buf = io.StringIO()
+        with contextlib.redirect_stdout(stdout_buf):
+            rc = yoke_ctl.main(["--repo-root", str(YOKE_ROOT), "audit-repo", "--report"])
+        self.assertEqual(rc, 0)
+        pass_out = stdout_buf.getvalue()
+        self.assertIn("Budget report", pass_out)
+        self.assertIn("skills/retro/SKILL.md", pass_out)
+        self.assertIn("Yoke repo audit passed.", pass_out)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "rules").mkdir()
+            (root / "rules" / "global.md").write_text("# Global\n", encoding="utf-8")
+            big_skill = root / "skills" / "big"
+            big_skill.mkdir(parents=True)
+            (big_skill / "SKILL.md").write_text(
+                '---\nname: big\ndescription: "Oversized"\n---\n\n' + ("x" * 4600),
+                encoding="utf-8",
+            )
+            fail_out = io.StringIO()
+            fail_err = io.StringIO()
+            with contextlib.redirect_stdout(fail_out), contextlib.redirect_stderr(fail_err):
+                rc_fail = yoke_ctl.main(["--repo-root", str(root), "audit-repo", "--report"])
+            self.assertEqual(rc_fail, 1)
+            self.assertIn("Budget report", fail_out.getvalue())
+            self.assertIn("skills/big/SKILL.md", fail_out.getvalue())
+            self.assertIn("ERROR:", fail_err.getvalue())
 
     def test_live_yoke_repo_passes_audit(self) -> None:
         self.assertEqual(yoke_ctl.audit_yoke_repo(YOKE_ROOT), [])
