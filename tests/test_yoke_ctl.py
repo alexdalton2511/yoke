@@ -158,6 +158,37 @@ Offline mode.
         cyclic = good_spec.replace("**Blocked by:** None", "**Blocked by:** 2")
         self.assertTrue(yoke_ctl.validate_spec_text(cyclic))
 
+    def test_validate_spec_rejects_empty_required_sections_and_enforces_rules_budget(self) -> None:
+        self.assertEqual(yoke_ctl.BUDGET_MAX_RULES_BYTES, 7_200)
+        empty_decisions = """
+## Problem Statement
+Users wait too long.
+## Solution
+Batch requests.
+## User Stories
+1. As a shopper, I want fast lists.
+## Implementation Decisions
+
+## Testing Decisions
+HTTP seam.
+## Vertical Slices
+1. **Core batching**
+   - **Blocked by:** None
+   - **Delivers:** API
+   - **Acceptance Criteria:**
+     - [ ] Returns batch
+## Out of Scope
+Offline mode.
+"""
+        errors = yoke_ctl.validate_spec_text(empty_decisions)
+        self.assertTrue(any("## Implementation Decisions" in err for err in errors))
+
+        empty_out_of_scope = empty_decisions.replace(
+            "## Implementation Decisions\n\n", "## Implementation Decisions\nBatch endpoint.\n"
+        ).replace("Offline mode.", "   \n")
+        errors_oos = yoke_ctl.validate_spec_text(empty_out_of_scope)
+        self.assertTrue(any("## Out of Scope" in err for err in errors_oos))
+
     def test_trello_title_rounds_fibonacci_and_flags_split(self) -> None:
         exact = yoke_ctl.format_trello_title(5, "Add caching")
         self.assertEqual(exact["title"], "[5] Add caching")

@@ -58,7 +58,7 @@ LEAKED_CODE_REF_RE = re.compile(
 )
 
 # Token budgets enforced by `audit-repo` (bytes / 4 approximation).
-BUDGET_MAX_RULES_BYTES = 10_000
+BUDGET_MAX_RULES_BYTES = 7_200
 BUDGET_MAX_SINGLE_SKILL_BYTES = 4_500
 BUDGET_MAX_TOTAL_SKILLS_BYTES = 42_000
 
@@ -360,12 +360,25 @@ def compute_slice_waves(slices: list[dict[str, Any]]) -> tuple[list[list[dict[st
     return waves, []
 
 
+def _extract_h2_section(text: str, heading: str) -> str | None:
+    """Return body prose between `heading` and the next `## ` heading, or None if missing."""
+    match = re.search(rf"^{re.escape(heading)}[ \t]*$", text, re.MULTILINE)
+    if not match:
+        return None
+    after = text[match.end() :]
+    next_h2 = re.search(r"^## ", after, re.MULTILINE)
+    return after[: next_h2.start()] if next_h2 else after
+
+
 def validate_spec_text(spec_text: str) -> list[str]:
-    """Validate spec template headings, vertical slice blockers, ACs, and DAG acyclicity."""
+    """Validate spec template headings, non-empty bodies, slice blockers, ACs, and DAG acyclicity."""
     errors: list[str] = []
     for heading in REQUIRED_SPEC_HEADINGS:
-        if heading not in spec_text:
+        section = _extract_h2_section(spec_text, heading)
+        if section is None:
             errors.append(f"Spec is missing required heading '{heading}'.")
+        elif not section.strip():
+            errors.append(f"Spec required section '{heading}' must contain non-empty content.")
     slices = parse_spec_slices(spec_text)
     if not slices:
         errors.append("Spec '## Vertical Slices' contains no numbered '**<Title>**' slices.")

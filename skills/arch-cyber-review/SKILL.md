@@ -7,8 +7,8 @@ description: "Phase 3 (Architectural + Cyber Review): Harden spec against repo i
 
 Audit `docs/specs/<slug>.md` using `exploration.md`, repo rules, `GLOSSARY.md`, and `docs/adr/` (targeted lookups only if boundary evidence is missing).
 
-- **Architecture**: Alignment with rules and ADRs; module depth, seam clarity, blast radius, slice independence; failure modes, idempotency, concurrency, compatibility.
-- **Cyber / Security**: AuthN/AuthZ & least privilege; input validation, sanitization, injection; PII/secrets/logging safety; dependency, SSRF, and path-traversal risks.
+- **Architecture**: Alignment with rules and ADRs; module depth, seam clarity, thin-client boundary (no client joins, multi-call writes, or 1:1 `ApiClient`→`RemoteService` middle-man layers), blast radius, slice independence; failure modes, idempotency, concurrency, compatibility.
+- **Cyber / Security**: AuthN/AuthZ & least privilege; response data minimization (redact restricted/surprise fields server-side; never hide in UI); input validation, sanitization, injection; PII/secrets/logging safety; dependency, SSRF, and path-traversal risks.
 
 Propose concrete hardenings as options + **Preferred**, apply approved changes to `docs/specs/<slug>.md` (auto-apply **Preferred** in `mode: autonomous`; halt only on ADR/security blockers), record qualifying ADRs, refresh `exploration.md` if boundaries changed, and checkpoint `sprint-state.md` (`phase: arch-cyber-review`).
 

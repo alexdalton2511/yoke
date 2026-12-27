@@ -11,7 +11,7 @@ Red → green loop anchored on public seams. Read `GLOSSARY.md` and relevant `do
 - **Pre-agreed seams only**: Write down the public boundary under test (with one-line notes on what it catches/misses) and confirm it before writing tests. Prefer deep modules with narrow public interfaces.
 - **Red before green**: One seam, one failing test, one minimal implementation per vertical slice. Defer refactoring to `review`.
 - **Independent oracles**: Assert against known-good literals, worked examples, or specs—never tautologically recompute expected values using production logic.
-- **Observable behavior**: Test what callers observe through public APIs, not private methods, call counts, or side-channel DB peeks. Push solitary unit tests to behavioral edges (services, stores, ViewModels, projections, endpoints); skip isolated tests for trivial getters, enum maps, or pass-through helpers already exercised through those seams.
+- **Observable behavior**: Test what callers observe through public APIs, not private methods, call counts, or side-channel DB peeks. Default to one sociable test per behavior at the highest practical seam (HTTP slice or widget/VM + real Store + fake HTTP); reserve solitary unit tests for branch-heavy pure domain/draft invariants and skip pass-through wrappers.
 
 ## Boundary Mocking
 - Mock **system boundaries only**: external APIs, databases (prefer test DB when sociable), time/randomness, and file system. Do not mock internal collaborators you control.
