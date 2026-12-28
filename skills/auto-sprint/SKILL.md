@@ -17,4 +17,4 @@ Run `discover` → `refine` → `arch-cyber-review` → `dor-dod` → `implement
   - Missing core product intent risking destructive data/schema changes.
   - Sensitive files (`.env*`, `secrets.json`, `appsettings*.json`) blocking verification (if verifiable without editing them, proceed and add a copyable snippet to the PR).
 - **Retry Bounds**: Max `1` backtrack from `implement-slices` to `refine`; max `2` `review` → `address-review` cycles.
-- **PR & Hand-Off**: Open a **Ready** PR via `publish-pr` (include **Assumptions & Tradeoffs** if non-trivial). Summarize PR URL, system changes, verification, and assumptions; route follow-ups in `mode: interactive`.
+- **PR & Hand-Off**: Unless the user asked not to publish/push (stop after `pr-description`), open a **Ready** PR via `publish-pr` (with **Assumptions & Tradeoffs** if non-trivial). Summarize outcome, verification, and assumptions; route follow-ups in `mode: interactive`.
