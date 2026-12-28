@@ -11,6 +11,7 @@ applyTo: "**"
 - Never read, write, or scan `.env*`, `secrets.json`, `appsettings*.json`, or other sensitive files. Provide a copyable snippet or manual instructions instead.
 - Respond in ISO 24495-1:2023 plain language.
 - Store temporary scripts and scratch files shared with subagents in `/tmp/<repo>-<slug>/` (never in another conversation's `brain/` folder, and never with sensitive data).
+- Do not retry with `BypassSandbox: true` when output already shows a test, analyzer, or build failure; only bypass for actual sandbox blocks (missing path, read-only mount, or network denial).
 
 ## Repo Context
 - Read `GLOSSARY.md` (or `GLOSSARY-MAP.md` and relevant context glossaries) for each in-scope workspace folder before responding; use canonical terms and flag deviations.
