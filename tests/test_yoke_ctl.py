@@ -606,6 +606,10 @@ Offline mode.
             self.assertIn("-crop", chrome_cmds[2])
             self.assertIn("1280x960+0+0", chrome_cmds[2])
 
+            dark_html = yoke_ctl._build_mermaid_html("stateDiagram-v2\n  [*] --> A\n", js_bundle, theme="yoke")
+            self.assertIn("#0d1117", dark_html)
+            self.assertIn("#1d4ed8", dark_html)
+
     def test_verify_tla_diagram_pair_and_check_tla_enforce_parity(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             spec_dir = Path(tmp)

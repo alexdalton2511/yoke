@@ -1108,16 +1108,25 @@ def _mermaid_init_config(theme: str) -> dict[str, Any]:
     if theme == "yoke":
         config["theme"] = "base"
         config["themeVariables"] = {
-            "primaryColor": "#f8fafc",
-            "primaryTextColor": "#0f172a",
-            "primaryBorderColor": "#475569",
-            "secondaryColor": "#f1f5f9",
-            "tertiaryColor": "#fffbeb",
-            "lineColor": "#475569",
-            "textColor": "#0f172a",
-            "edgeLabelBackground": "#ffffff",
-            "mainBkg": "#f8fafc",
-            "nodeBorder": "#475569",
+            "darkMode": True,
+            "background": "#0d1117",
+            "primaryColor": "#1d4ed8",
+            "primaryTextColor": "#f8fafc",
+            "primaryBorderColor": "#60a5fa",
+            "secondaryColor": "#6d28d9",
+            "secondaryTextColor": "#f8fafc",
+            "secondaryBorderColor": "#a78bfa",
+            "tertiaryColor": "#0f766e",
+            "tertiaryTextColor": "#f8fafc",
+            "tertiaryBorderColor": "#2dd4bf",
+            "lineColor": "#94a3b8",
+            "textColor": "#f8fafc",
+            "titleColor": "#f8fafc",
+            "edgeLabelBackground": "#161b22",
+            "mainBkg": "#1e3a8a",
+            "nodeBorder": "#60a5fa",
+            "clusterBkg": "#161b22",
+            "clusterBorder": "#334155",
             "fontSize": "14px",
         }
     else:
@@ -1134,6 +1143,55 @@ def _build_mermaid_html(
     js_uri = mermaid_js_path.resolve().as_uri()
     src_json = json.dumps(mermaid_src).replace("</", "<\\/")
     init_json = json.dumps(_mermaid_init_config(theme))
+    bg = "#0d1117" if theme in {"yoke", "dark"} else "#ffffff"
+    dark_css = (
+        """
+  #container svg .node rect,
+  #container svg .node polygon,
+  #container svg .statediagram-state rect.basic {
+    stroke-width: 2px;
+  }
+  #container svg circle.state-start,
+  #container svg .state-start,
+  #container svg .state-end {
+    fill: #38bdf8 !important;
+    stroke: #38bdf8 !important;
+  }
+  #container svg .statediagram-state .divider {
+    stroke: #60a5fa !important;
+  }
+  #container svg .edgeLabel .labelBkg {
+    background: rgba(22, 27, 34, 0.96) !important;
+    color: #f8fafc !important;
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+  #container svg .edgeLabel span,
+  #container svg .edgeLabel p {
+    color: #f1f5f9 !important;
+  }
+  #container svg .arrowheadPath,
+  #container svg marker path {
+    fill: #94a3b8 !important;
+    stroke: #94a3b8 !important;
+  }
+  #container svg path.transition,
+  #container svg .flowchart-link {
+    stroke: #94a3b8 !important;
+    stroke-width: 1.75px;
+  }
+  #container svg .cluster-label span,
+  #container svg .cluster-label p {
+    color: #cbd5e1 !important;
+  }"""
+        if theme == "yoke"
+        else """
+  #container svg .edgeLabel .labelBkg {
+    background: rgba(255, 255, 255, 0.96) !important;
+    border-radius: 4px;
+    padding: 1px 4px;
+  }"""
+    )
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1142,13 +1200,13 @@ def _build_mermaid_html(
   html, body {{
     margin: 0;
     padding: 0;
-    background: #ffffff;
+    background: {bg};
     font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
   }}
   #container {{
     display: inline-block;
     padding: {padding_px}px;
-    background: #ffffff;
+    background: {bg};
   }}
   #container svg {{
     display: block;
@@ -1159,16 +1217,11 @@ def _build_mermaid_html(
   #container svg foreignObject {{
     overflow: visible;
   }}
-  #container svg .edgeLabel .labelBkg {{
-    background: rgba(255, 255, 255, 0.96) !important;
-    border-radius: 4px;
-    padding: 1px 4px;
-  }}
   #container svg .node rect,
   #container svg .statediagram-state rect.basic {{
     rx: 8px;
     ry: 8px;
-  }}
+  }}{dark_css}
 </style>
 <script src="{html.escape(js_uri, quote=True)}"></script>
 </head>
@@ -1421,7 +1474,8 @@ def render_diagram(
                 post_cmd.extend(["-crop", f"{width * scale}x{height * scale}+0+0", "+repage"])
             post_cmd.append("-strip")
             if inferred_fmt == "jpg":
-                post_cmd.extend(["-background", "white", "-flatten", "-quality", str(DEFAULT_JPEG_QUALITY)])
+                jpg_bg = "#0d1117" if theme in {"yoke", "dark"} else "white"
+                post_cmd.extend(["-background", jpg_bg, "-flatten", "-quality", str(DEFAULT_JPEG_QUALITY)])
             else:
                 post_cmd.extend(["-define", "png:exclude-chunk=date,time"])
             post_cmd.append(str(final_target))
