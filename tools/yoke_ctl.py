@@ -1604,7 +1604,8 @@ def main(argv: list[str] | None = None) -> int:
         prefix = "Diagram in sync" if args.check else "Rendered diagram"
         ok_msg = (
             f"{prefix}: {summary['output']} "
-            f"({summary['width']}x{summary['height']} @{summary['scale']}x, sha256: {sha_short})"
+            f"({summary['width']}x{summary['height']} @{summary['scale']}x, sha256: {sha_short}; "
+            "verify via .mmd/--check, skip visual inspection unless asked)"
         )
         return _report_errors(errors, ok_msg)
     return 1

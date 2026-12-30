@@ -556,6 +556,7 @@ Offline mode.
                     )
             self.assertEqual(rc_sync, 0)
             self.assertIn("Diagram in sync:", check_buf.getvalue())
+            self.assertIn("skip visual inspection unless asked", check_buf.getvalue())
 
             png_out.write_bytes(b"drifted-png-bytes")
             with (
