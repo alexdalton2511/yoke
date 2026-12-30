@@ -426,6 +426,115 @@ Offline mode.
             self.assertTrue(any("Bad.lean:1: forbidden Lean keyword 'sorry'" in err for err in errors))
             self.assertTrue(any("Bad.lean:2: forbidden Lean keyword 'axiom'" in err for err in errors))
 
+    def test_extract_mermaid_source_handles_raw_markdown_and_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            mmd = Path(tmp) / "flow.mmd"
+            mmd.write_text("flowchart TD\n  A --> B\n", encoding="utf-8")
+            src, errors = yoke_ctl.extract_mermaid_source(mmd)
+            self.assertEqual(errors, [])
+            self.assertEqual(src, "flowchart TD\n  A --> B")
+
+            md = Path(tmp) / "doc.md"
+            md.write_text(
+                "# Title\n\n```mermaid\nstateDiagram-v2\n  [*] --> A\n```\n\n```mermaid\nflowchart LR\n  X --> Y\n```\n",
+                encoding="utf-8",
+            )
+            src_0, errors_0 = yoke_ctl.extract_mermaid_source(md, block_index=0)
+            src_1, errors_1 = yoke_ctl.extract_mermaid_source(md, block_index=1)
+            _, errors_oob = yoke_ctl.extract_mermaid_source(md, block_index=2)
+            self.assertEqual(errors_0, [])
+            self.assertEqual(errors_1, [])
+            self.assertIn("stateDiagram-v2", src_0 or "")
+            self.assertIn("flowchart LR", src_1 or "")
+            self.assertTrue(any("out of range" in err for err in errors_oob))
+
+            plain = Path(tmp) / "plain.md"
+            plain.write_text("# No diagrams here\n", encoding="utf-8")
+            _, errors_none = yoke_ctl.extract_mermaid_source(plain)
+            self.assertTrue(any("No ```mermaid code block" in err for err in errors_none))
+
+    def test_render_diagram_reports_missing_tools_errors_png_and_jpeg(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            mmd = Path(tmp) / "diagram.mmd"
+            mmd.write_text("flowchart TD\n  A --> B\n", encoding="utf-8")
+            js_bundle = Path(tmp) / "mermaid.min.js"
+            js_bundle.write_text("/* stub */", encoding="utf-8")
+            png_out = Path(tmp) / "assets" / "diagram.png"
+            jpg_out = Path(tmp) / "assets" / "diagram.jpg"
+
+            with mock.patch.object(yoke_ctl, "resolve_chromium", return_value=None):
+                errors, summary = yoke_ctl.render_diagram(mmd, out_path=png_out, mermaid_js_path=js_bundle)
+            self.assertFalse(summary["passed"])
+            self.assertTrue(any("Chromium browser not found" in err for err in errors))
+
+            with (
+                mock.patch.object(yoke_ctl, "resolve_chromium", return_value="/usr/bin/chromium-browser"),
+                mock.patch.object(yoke_ctl, "resolve_mermaid_js", return_value=None),
+            ):
+                errors, _ = yoke_ctl.render_diagram(mmd, out_path=png_out)
+            self.assertTrue(any("mermaid.min.js not found" in err for err in errors))
+
+            def fake_syntax_error(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+                return subprocess.CompletedProcess(
+                    cmd, 0, '<body data-error="Syntax error in text"></body>', ""
+                )
+
+            with (
+                mock.patch.object(yoke_ctl, "resolve_chromium", return_value="/usr/bin/chromium-browser"),
+                mock.patch.object(yoke_ctl, "resolve_mermaid_js", return_value=js_bundle),
+                mock.patch.object(yoke_ctl.subprocess, "run", side_effect=fake_syntax_error),
+            ):
+                errors, summary = yoke_ctl.render_diagram(mmd, out_path=png_out, mermaid_js_path=js_bundle)
+            self.assertFalse(summary["passed"])
+            self.assertTrue(any("Mermaid render error: Syntax error in text" in err for err in errors))
+
+            captured_cmds: list[list[str]] = []
+
+            def fake_success(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+                captured_cmds.append(cmd)
+                if "--dump-dom" in cmd:
+                    return subprocess.CompletedProcess(
+                        cmd, 0, '<body data-ready="1" data-width="640" data-height="480"></body>', ""
+                    )
+                for arg in cmd:
+                    if arg.startswith("--screenshot="):
+                        Path(arg.split("=", 1)[1]).write_bytes(b"fake-png-bytes")
+                if cmd[0] == "/usr/bin/magick":
+                    Path(cmd[-1]).write_bytes(b"fake-jpg-bytes")
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+
+            with (
+                mock.patch.object(yoke_ctl, "resolve_chromium", return_value="/usr/bin/chromium-browser"),
+                mock.patch.object(yoke_ctl, "resolve_mermaid_js", return_value=js_bundle),
+                mock.patch.object(yoke_ctl.subprocess, "run", side_effect=fake_success),
+            ):
+                out_buf = io.StringIO()
+                with contextlib.redirect_stdout(out_buf):
+                    rc = yoke_ctl.main(
+                        ["render-diagram", str(mmd), "--out", str(png_out), "--scale", "2", "--mermaid-js", str(js_bundle)]
+                    )
+            self.assertEqual(rc, 0)
+            self.assertTrue(png_out.is_file())
+            self.assertIn("640x480 @2x", out_buf.getvalue())
+            shot_cmd = captured_cmds[1]
+            self.assertIn("--window-size=640,480", shot_cmd)
+            self.assertIn("--force-device-scale-factor=2", shot_cmd)
+
+            captured_cmds.clear()
+            with (
+                mock.patch.object(yoke_ctl, "resolve_chromium", return_value="/usr/bin/chromium-browser"),
+                mock.patch.object(yoke_ctl, "resolve_mermaid_js", return_value=js_bundle),
+                mock.patch.object(yoke_ctl, "resolve_executable", return_value="/usr/bin/magick"),
+                mock.patch.object(yoke_ctl.subprocess, "run", side_effect=fake_success),
+            ):
+                errors, summary = yoke_ctl.render_diagram(mmd, out_path=jpg_out, mermaid_js_path=js_bundle)
+            self.assertEqual(errors, [])
+            self.assertTrue(summary["passed"])
+            self.assertEqual(summary["format"], "jpg")
+            self.assertTrue(jpg_out.is_file())
+            self.assertEqual(captured_cmds[-1][0], "/usr/bin/magick")
+            self.assertIn("-strip", captured_cmds[-1])
+
     def test_live_yoke_repo_passes_audit(self) -> None:
         self.assertEqual(yoke_ctl.audit_yoke_repo(YOKE_ROOT), [])
 

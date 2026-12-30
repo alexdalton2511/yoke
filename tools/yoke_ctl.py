@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import html
 import json
 import os
 import re
@@ -76,6 +78,21 @@ TLC_STATS_RE = re.compile(
 TLC_DEPTH_RE = re.compile(r"The depth of the complete state graph search is\s+([\d,]+)")
 TLC_FINAL_DEPTH_RE = re.compile(r"depth\s+(?:of\s+)?([\d,]+)", re.IGNORECASE)
 MAX_TLC_FAILURE_LINES = 40
+
+MERMAID_JS_CANDIDATES = (
+    Path.home() / ".local" / "share" / "yoke" / "mermaid.min.js",
+    Path("/usr/local/share/yoke/mermaid.min.js"),
+)
+CHROMIUM_CANDIDATES = ("chromium-browser", "chromium", "google-chrome", "google-chrome-stable")
+MERMAID_FENCE_RE = re.compile(r"```mermaid[ \t]*\r?\n(.*?)\r?\n```", re.DOTALL)
+DIAGRAM_DATA_WIDTH_RE = re.compile(r'data-width="(\d+)"')
+DIAGRAM_DATA_HEIGHT_RE = re.compile(r'data-height="(\d+)"')
+DIAGRAM_DATA_ERROR_RE = re.compile(r'data-error="([^"]*)"')
+DIAGRAM_PADDING_PX = 24
+DEFAULT_DIAGRAM_SCALE = 2
+DEFAULT_JPEG_QUALITY = 92
+MIN_DIAGRAM_DIM_PX = 200
+MAX_DIAGRAM_DIM_PX = 16_000
 
 
 def is_sensitive_filename(path: Path | str) -> bool:
@@ -946,6 +963,316 @@ def check_lean(lean_dir: Path) -> tuple[list[str], dict[str, Any]]:
     return [], summary
 
 
+def resolve_mermaid_js(override: Path | None = None) -> Path | None:
+    """Resolve `mermaid.min.js` from override, `MERMAID_JS`, or standard user paths."""
+    candidates: list[Path] = []
+    if override is not None:
+        candidates.append(override.expanduser())
+    env_js = os.environ.get("MERMAID_JS")
+    if env_js:
+        candidates.append(Path(env_js).expanduser())
+    candidates.extend(MERMAID_JS_CANDIDATES)
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def resolve_chromium() -> str | None:
+    """Resolve a Chromium-compatible browser from `YOKE_CHROMIUM_BIN` or `PATH`."""
+    env_bin = os.environ.get("YOKE_CHROMIUM_BIN")
+    if env_bin:
+        candidate = Path(env_bin).expanduser()
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+        return resolve_executable(env_bin)
+    for name in CHROMIUM_CANDIDATES:
+        found = resolve_executable(name)
+        if found:
+            return found
+    return None
+
+
+def extract_mermaid_source(input_path: Path, block_index: int = 0) -> tuple[str | None, list[str]]:
+    """Extract Mermaid diagram source from a `.mmd`/`.mermaid` file or a fenced block in Markdown."""
+    if not input_path.is_file():
+        return None, [f"Diagram input file not found: {input_path}"]
+    text = _safe_read_text(input_path)
+    if input_path.suffix.lower() in {".md", ".markdown"}:
+        blocks = [match.group(1).strip() for match in MERMAID_FENCE_RE.finditer(text)]
+        if not blocks:
+            return None, [f"No ```mermaid code block found in {input_path}"]
+        if block_index < 0 or block_index >= len(blocks):
+            return None, [
+                f"Mermaid block index {block_index} out of range for {input_path} (found {len(blocks)} block(s))."
+            ]
+        return blocks[block_index], []
+    stripped = text.strip()
+    if not stripped:
+        return None, [f"Diagram input file is empty: {input_path}"]
+    return stripped, []
+
+
+def _build_mermaid_html(
+    mermaid_src: str,
+    mermaid_js_path: Path,
+    theme: str,
+    padding_px: int = DIAGRAM_PADDING_PX,
+) -> str:
+    js_uri = mermaid_js_path.resolve().as_uri()
+    src_json = json.dumps(mermaid_src).replace("</", "<\\/")
+    theme_json = json.dumps(theme)
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body {{
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
+  }}
+  #container {{
+    display: inline-block;
+    padding: {padding_px}px;
+    background: #ffffff;
+  }}
+  #container svg {{
+    display: block;
+    max-width: none !important;
+    font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif !important;
+  }}
+</style>
+<script src="{html.escape(js_uri, quote=True)}"></script>
+</head>
+<body>
+<div id="container"></div>
+<script>
+(async () => {{
+  const src = {src_json};
+  const padding = {padding_px};
+  try {{
+    mermaid.initialize({{
+      startOnLoad: false,
+      theme: {theme_json},
+      securityLevel: "loose",
+      deterministicIds: true,
+      deterministicIDSeed: "yoke",
+      fontFamily: "\\"DejaVu Sans\\", \\"Liberation Sans\\", Arial, sans-serif",
+      flowchart: {{ htmlLabels: true, useMaxWidth: false }},
+      state: {{ useMaxWidth: false }}
+    }});
+    const {{ svg }} = await mermaid.render("yoke-diagram", src);
+    const container = document.getElementById("container");
+    container.innerHTML = svg;
+    const svgEl = container.querySelector("svg");
+    if (!svgEl) {{
+      throw new Error("Mermaid did not emit an SVG element.");
+    }}
+    svgEl.style.maxWidth = "none";
+    const rect = svgEl.getBoundingClientRect();
+    let width = rect.width;
+    let height = rect.height;
+    const vb = svgEl.viewBox && svgEl.viewBox.baseVal;
+    if ((!width || !height) && vb && vb.width && vb.height) {{
+      width = vb.width;
+      height = vb.height;
+    }}
+    document.body.dataset.width = String(Math.ceil(width + padding * 2));
+    document.body.dataset.height = String(Math.ceil(height + padding * 2));
+    document.body.dataset.ready = "1";
+  }} catch (err) {{
+    document.body.dataset.error = String(err);
+  }}
+}})();
+</script>
+</body>
+</html>
+"""
+
+
+def _chromium_env(tmp_root: Path) -> dict[str, str]:
+    env = os.environ.copy()
+    env["HOME"] = str(tmp_root)
+    env["XDG_CONFIG_HOME"] = str(tmp_root / "config")
+    env["XDG_DATA_HOME"] = str(tmp_root / "data")
+    env["XDG_CACHE_HOME"] = str(tmp_root / "cache")
+    return env
+
+
+def _clamp_diagram_dim(raw: int) -> int:
+    return max(MIN_DIAGRAM_DIM_PX, min(MAX_DIAGRAM_DIM_PX, raw))
+
+
+def render_diagram(
+    input_path: Path,
+    out_path: Path | None = None,
+    fmt: str | None = None,
+    block_index: int = 0,
+    scale: int = DEFAULT_DIAGRAM_SCALE,
+    theme: str = "default",
+    mermaid_js_path: Path | None = None,
+) -> tuple[list[str], dict[str, Any]]:
+    """Deterministically render a Mermaid diagram to PNG or JPEG using headless Chromium + local mermaid.min.js."""
+    resolved_input = input_path.expanduser().resolve()
+    summary: dict[str, Any] = {
+        "input": str(resolved_input),
+        "output": None,
+        "format": None,
+        "width": None,
+        "height": None,
+        "scale": scale,
+        "sha256": None,
+        "passed": False,
+    }
+    if scale < 1 or scale > 4:
+        return [f"Scale must be between 1 and 4 (got {scale})."], summary
+
+    inferred_fmt = fmt.lower() if fmt else None
+    if inferred_fmt == "jpeg":
+        inferred_fmt = "jpg"
+    if inferred_fmt is None and out_path is not None:
+        ext = out_path.suffix.lower().lstrip(".")
+        inferred_fmt = "jpg" if ext in {"jpg", "jpeg"} else ("png" if ext == "png" else None)
+    if inferred_fmt is None:
+        inferred_fmt = "png"
+    if inferred_fmt not in {"png", "jpg"}:
+        return [f"Unsupported diagram format '{inferred_fmt}' (expected 'png' or 'jpg')."], summary
+    summary["format"] = inferred_fmt
+
+    resolved_out = (
+        out_path.expanduser().resolve()
+        if out_path is not None
+        else resolved_input.with_suffix(f".{inferred_fmt}")
+    )
+    summary["output"] = str(resolved_out)
+
+    mermaid_src, src_errors = extract_mermaid_source(resolved_input, block_index=block_index)
+    if src_errors or mermaid_src is None:
+        return src_errors, summary
+
+    chromium_bin = resolve_chromium()
+    if chromium_bin is None:
+        return [
+            "Chromium browser not found on PATH. Install chromium-browser/chromium "
+            "or set YOKE_CHROMIUM_BIN.",
+        ], summary
+
+    resolved_js = resolve_mermaid_js(mermaid_js_path)
+    if resolved_js is None:
+        return [
+            "mermaid.min.js not found. Set MERMAID_JS or install to "
+            "~/.local/share/yoke/mermaid.min.js (run yoke's scripts/install-formal-tools.sh).",
+        ], summary
+
+    magick_bin: str | None = None
+    if inferred_fmt == "jpg":
+        magick_bin = resolve_executable("magick") or resolve_executable("convert")
+        if magick_bin is None:
+            return [
+                "ImageMagick (`magick` or `convert`) is required for JPEG output. "
+                "Install ImageMagick or use --format png.",
+            ], summary
+
+    html_doc = _build_mermaid_html(mermaid_src, resolved_js, theme=theme, padding_px=DIAGRAM_PADDING_PX)
+    with tempfile.TemporaryDirectory(prefix="yoke-diagram-") as tmp_dir:
+        tmp_root = Path(tmp_dir)
+        profile_dir = tmp_root / "profile"
+        profile_dir.mkdir()
+        html_file = tmp_root / "diagram.html"
+        html_file.write_text(html_doc, encoding="utf-8")
+        html_uri = html_file.as_uri()
+        env = _chromium_env(tmp_root)
+
+        base_flags = [
+            chromium_bin,
+            "--headless",
+            "--no-sandbox",
+            "--disable-gpu",
+            "--disable-dev-shm-usage",
+            "--disable-background-networking",
+            "--disable-default-apps",
+            "--disable-extensions",
+            "--no-first-run",
+            f"--user-data-dir={profile_dir}",
+            "--virtual-time-budget=10000",
+        ]
+
+        measure_proc = subprocess.run(
+            [*base_flags, "--dump-dom", html_uri],
+            env=env,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        dom = measure_proc.stdout or ""
+        if measure_proc.returncode != 0:
+            err_tail = (measure_proc.stderr or dom).strip().splitlines()[-15:]
+            return [f"Chromium failed measuring diagram (exit {measure_proc.returncode}):\n" + "\n".join(err_tail)], summary
+
+        error_match = DIAGRAM_DATA_ERROR_RE.search(dom)
+        if error_match:
+            return [f"Mermaid render error: {html.unescape(error_match.group(1))}"], summary
+
+        width_match = DIAGRAM_DATA_WIDTH_RE.search(dom)
+        height_match = DIAGRAM_DATA_HEIGHT_RE.search(dom)
+        if not width_match or not height_match:
+            return ["Mermaid diagram did not finish rendering dimensions in headless Chromium."], summary
+
+        width = _clamp_diagram_dim(int(width_match.group(1)))
+        height = _clamp_diagram_dim(int(height_match.group(1)))
+        summary["width"] = width
+        summary["height"] = height
+
+        png_target = tmp_root / "render.png" if inferred_fmt == "jpg" else resolved_out
+        resolved_out.parent.mkdir(parents=True, exist_ok=True)
+        shot_proc = subprocess.run(
+            [
+                *base_flags,
+                f"--window-size={width},{height}",
+                f"--force-device-scale-factor={scale}",
+                "--hide-scrollbars",
+                "--font-render-hinting=none",
+                f"--screenshot={png_target}",
+                html_uri,
+            ],
+            env=env,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        if shot_proc.returncode != 0 or not png_target.is_file():
+            err_tail = (shot_proc.stderr or shot_proc.stdout or "").strip().splitlines()[-15:]
+            return [f"Chromium screenshot failed (exit {shot_proc.returncode}):\n" + "\n".join(err_tail)], summary
+
+        if inferred_fmt == "jpg":
+            assert magick_bin is not None
+            conv_proc = subprocess.run(
+                [
+                    magick_bin,
+                    str(png_target),
+                    "-strip",
+                    "-background",
+                    "white",
+                    "-flatten",
+                    "-quality",
+                    str(DEFAULT_JPEG_QUALITY),
+                    str(resolved_out),
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            if conv_proc.returncode != 0 or not resolved_out.is_file():
+                err_tail = (conv_proc.stderr or conv_proc.stdout or "").strip().splitlines()[-15:]
+                return [f"JPEG conversion failed (exit {conv_proc.returncode}):\n" + "\n".join(err_tail)], summary
+
+    summary["sha256"] = hashlib.sha256(resolved_out.read_bytes()).hexdigest()
+    summary["passed"] = True
+    return [], summary
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="yoke-ctl", description=__doc__)
     parser.add_argument("--repo-root", type=Path, default=_repo_root_default())
@@ -1014,6 +1341,16 @@ def _build_parser() -> argparse.ArgumentParser:
     p_lean = sub.add_parser("check-lean")
     p_lean.add_argument("dir", type=Path)
     p_lean.add_argument("--json", action="store_true")
+
+    p_diag = sub.add_parser("render-diagram")
+    p_diag.add_argument("input", type=Path)
+    p_diag.add_argument("--out", type=Path, default=None)
+    p_diag.add_argument("--format", dest="fmt", choices=("png", "jpg", "jpeg"), default=None)
+    p_diag.add_argument("--index", type=int, default=0)
+    p_diag.add_argument("--scale", type=int, default=DEFAULT_DIAGRAM_SCALE)
+    p_diag.add_argument("--theme", choices=("default", "neutral", "dark"), default="default")
+    p_diag.add_argument("--mermaid-js", type=Path, default=None)
+    p_diag.add_argument("--json", action="store_true")
     return parser
 
 
@@ -1110,6 +1447,25 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps({**summary, "errors": errors}, indent=2))
             return 1 if errors else 0
         ok_msg = f"Lean 4 passed: {summary['dir']} ({summary['files']} files, 0 sorry/axiom)"
+        return _report_errors(errors, ok_msg)
+    if args.command == "render-diagram":
+        errors, summary = render_diagram(
+            args.input,
+            out_path=args.out,
+            fmt=args.fmt,
+            block_index=args.index,
+            scale=args.scale,
+            theme=args.theme,
+            mermaid_js_path=args.mermaid_js,
+        )
+        if args.json:
+            print(json.dumps({**summary, "errors": errors}, indent=2))
+            return 1 if errors else 0
+        sha_short = (summary["sha256"] or "")[:12]
+        ok_msg = (
+            f"Rendered diagram: {summary['output']} "
+            f"({summary['width']}x{summary['height']} @{summary['scale']}x, sha256: {sha_short})"
+        )
         return _report_errors(errors, ok_msg)
     return 1
 
