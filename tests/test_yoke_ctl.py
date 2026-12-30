@@ -569,6 +569,42 @@ Offline mode.
             self.assertFalse(summary["passed"])
             self.assertTrue(any("Diagram out of sync" in err for err in errors))
 
+            # Headless Chromium chrome-height compensation expands --window-size and crops PNG cleanly.
+            chrome_cmds: list[list[str]] = []
+
+            def fake_chrome_overhead(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+                chrome_cmds.append(cmd)
+                if "--dump-dom" in cmd:
+                    return subprocess.CompletedProcess(
+                        cmd,
+                        0,
+                        '<body data-ready="1" data-width="640" data-height="480" data-chrome-w="0" data-chrome-h="143"></body>',
+                        "",
+                    )
+                for arg in cmd:
+                    if arg.startswith("--screenshot="):
+                        Path(arg.split("=", 1)[1]).write_bytes(b"tall-png-bytes")
+                if cmd[0] == "/usr/bin/magick":
+                    Path(cmd[-1]).write_bytes(b"cropped-png-bytes")
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+
+            cropped_out = Path(tmp) / "assets" / "cropped.png"
+            with (
+                mock.patch.object(yoke_ctl, "resolve_chromium", return_value="/usr/bin/chromium-browser"),
+                mock.patch.object(yoke_ctl, "resolve_mermaid_js", return_value=js_bundle),
+                mock.patch.object(yoke_ctl, "resolve_executable", return_value="/usr/bin/magick"),
+                mock.patch.object(yoke_ctl.subprocess, "run", side_effect=fake_chrome_overhead),
+            ):
+                errors, summary = yoke_ctl.render_diagram(
+                    mmd, out_path=cropped_out, scale=2, mermaid_js_path=js_bundle
+                )
+            self.assertEqual(errors, [])
+            self.assertTrue(summary["passed"])
+            self.assertIn("--window-size=640,623", chrome_cmds[1])
+            self.assertEqual(chrome_cmds[2][0], "/usr/bin/magick")
+            self.assertIn("-crop", chrome_cmds[2])
+            self.assertIn("1280x960+0+0", chrome_cmds[2])
+
     def test_verify_tla_diagram_pair_and_check_tla_enforce_parity(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             spec_dir = Path(tmp)

@@ -87,7 +87,11 @@ CHROMIUM_CANDIDATES = ("chromium-browser", "chromium", "google-chrome", "google-
 MERMAID_FENCE_RE = re.compile(r"```mermaid[ \t]*\r?\n(.*?)\r?\n```", re.DOTALL)
 DIAGRAM_DATA_WIDTH_RE = re.compile(r'data-width="(\d+)"')
 DIAGRAM_DATA_HEIGHT_RE = re.compile(r'data-height="(\d+)"')
+DIAGRAM_DATA_CHROME_W_RE = re.compile(r'data-chrome-w="(\d+)"')
+DIAGRAM_DATA_CHROME_H_RE = re.compile(r'data-chrome-h="(\d+)"')
 DIAGRAM_DATA_ERROR_RE = re.compile(r'data-error="([^"]*)"')
+MEASURE_WINDOW_WIDTH = 1000
+MEASURE_WINDOW_HEIGHT = 800
 DIAGRAM_PADDING_PX = 24
 DEFAULT_DIAGRAM_SCALE = 2
 DEFAULT_JPEG_QUALITY = 92
@@ -1171,6 +1175,8 @@ def _build_mermaid_html(
     }}
     document.body.dataset.width = String(Math.ceil(width + padding * 2));
     document.body.dataset.height = String(Math.ceil(height + padding * 2));
+    document.body.dataset.chromeW = String(Math.max(0, {MEASURE_WINDOW_WIDTH} - window.innerWidth));
+    document.body.dataset.chromeH = String(Math.max(0, {MEASURE_WINDOW_HEIGHT} - window.innerHeight));
     document.body.dataset.ready = "1";
   }} catch (err) {{
     document.body.dataset.error = String(err);
@@ -1298,7 +1304,13 @@ def render_diagram(
         ]
 
         measure_proc = subprocess.run(
-            [*base_flags, "--dump-dom", html_uri],
+            [
+                *base_flags,
+                f"--window-size={MEASURE_WINDOW_WIDTH},{MEASURE_WINDOW_HEIGHT}",
+                f"--force-device-scale-factor={scale}",
+                "--dump-dom",
+                html_uri,
+            ],
             env=env,
             text=True,
             capture_output=True,
@@ -1320,17 +1332,26 @@ def render_diagram(
 
         width = _clamp_diagram_dim(int(width_match.group(1)))
         height = _clamp_diagram_dim(int(height_match.group(1)))
+        chrome_w_match = DIAGRAM_DATA_CHROME_W_RE.search(dom)
+        chrome_h_match = DIAGRAM_DATA_CHROME_H_RE.search(dom)
+        chrome_w = int(chrome_w_match.group(1)) if chrome_w_match else 0
+        chrome_h = int(chrome_h_match.group(1)) if chrome_h_match else 0
+        win_width = width + chrome_w
+        win_height = height + chrome_h
         summary["width"] = width
         summary["height"] = height
 
         final_target = tmp_root / f"check.{inferred_fmt}" if check_only else resolved_out
-        png_target = tmp_root / "render.png" if inferred_fmt == "jpg" else final_target
+        needs_crop = chrome_w > 0 or chrome_h > 0
+        crop_bin = (magick_bin or resolve_executable("magick") or resolve_executable("convert")) if needs_crop else None
+        needs_post = inferred_fmt == "jpg" or (needs_crop and crop_bin is not None)
+        png_target = tmp_root / "render.png" if needs_post else final_target
         if not check_only:
             resolved_out.parent.mkdir(parents=True, exist_ok=True)
         shot_proc = subprocess.run(
             [
                 *base_flags,
-                f"--window-size={width},{height}",
+                f"--window-size={win_width},{win_height}",
                 f"--force-device-scale-factor={scale}",
                 "--hide-scrollbars",
                 "--font-render-hinting=none",
@@ -1346,27 +1367,28 @@ def render_diagram(
             err_tail = (shot_proc.stderr or shot_proc.stdout or "").strip().splitlines()[-15:]
             return [f"Chromium screenshot failed (exit {shot_proc.returncode}):\n" + "\n".join(err_tail)], summary
 
-        if inferred_fmt == "jpg":
-            assert magick_bin is not None
+        if needs_post:
+            post_bin = magick_bin if inferred_fmt == "jpg" else crop_bin
+            assert post_bin is not None
+            post_cmd = [post_bin, str(png_target)]
+            if needs_crop:
+                post_cmd.extend(["-crop", f"{width * scale}x{height * scale}+0+0", "+repage"])
+            post_cmd.append("-strip")
+            if inferred_fmt == "jpg":
+                post_cmd.extend(["-background", "white", "-flatten", "-quality", str(DEFAULT_JPEG_QUALITY)])
+            else:
+                post_cmd.extend(["-define", "png:exclude-chunk=date,time"])
+            post_cmd.append(str(final_target))
             conv_proc = subprocess.run(
-                [
-                    magick_bin,
-                    str(png_target),
-                    "-strip",
-                    "-background",
-                    "white",
-                    "-flatten",
-                    "-quality",
-                    str(DEFAULT_JPEG_QUALITY),
-                    str(final_target),
-                ],
+                post_cmd,
                 text=True,
                 capture_output=True,
                 check=False,
             )
             if conv_proc.returncode != 0 or not final_target.is_file():
+                label = "JPEG conversion" if inferred_fmt == "jpg" else "PNG crop"
                 err_tail = (conv_proc.stderr or conv_proc.stdout or "").strip().splitlines()[-15:]
-                return [f"JPEG conversion failed (exit {conv_proc.returncode}):\n" + "\n".join(err_tail)], summary
+                return [f"{label} failed (exit {conv_proc.returncode}):\n" + "\n".join(err_tail)], summary
 
         rendered_sha = hashlib.sha256(final_target.read_bytes()).hexdigest()
         summary["sha256"] = rendered_sha
