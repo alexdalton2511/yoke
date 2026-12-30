@@ -744,13 +744,72 @@ def _cleanup_generated_ttrace(spec_dir: Path, stem: str, before: set[Path]) -> N
                 pass
 
 
+def verify_tla_diagram_pair(
+    spec_path: Path,
+    mermaid_js_path: Path | None = None,
+) -> tuple[list[str], dict[str, Any]]:
+    """Verify `<Stem>.tla` has an equally named `.mmd`/`.mermaid` source and byte-identical `.png`/`.jpg` render."""
+    stem = spec_path.stem
+    spec_dir = spec_path.parent
+    info: dict[str, Any] = {
+        "mmd": None,
+        "image": None,
+        "in_sync": False,
+    }
+    mmd_candidates = [
+        spec_dir / f"{stem}{ext}"
+        for ext in (".mmd", ".mermaid")
+        if (spec_dir / f"{stem}{ext}").is_file()
+    ]
+    img_candidates = [
+        spec_dir / f"{stem}{ext}"
+        for ext in (".png", ".jpg", ".jpeg")
+        if (spec_dir / f"{stem}{ext}").is_file()
+    ]
+
+    errors: list[str] = []
+    if not mmd_candidates:
+        errors.append(f"Missing statechart source for {spec_path.name}: expected {stem}.mmd.")
+    elif len(mmd_candidates) > 1:
+        names = ", ".join(candidate.name for candidate in mmd_candidates)
+        errors.append(f"Ambiguous statechart sources for {spec_path.name}: keep only one of {names}.")
+    else:
+        info["mmd"] = str(mmd_candidates[0])
+
+    if not img_candidates:
+        errors.append(
+            f"Missing rendered statechart for {spec_path.name}: expected {stem}.png (or .jpg/.jpeg); "
+            f"run yoke-ctl render-diagram {stem}.mmd --out {stem}.png."
+        )
+    elif len(img_candidates) > 1:
+        names = ", ".join(candidate.name for candidate in img_candidates)
+        errors.append(f"Ambiguous rendered statecharts for {spec_path.name}: keep only one of {names}.")
+    else:
+        info["image"] = str(img_candidates[0])
+
+    if errors:
+        return errors, info
+
+    diag_errors, diag_summary = render_diagram(
+        mmd_candidates[0],
+        out_path=img_candidates[0],
+        check_only=True,
+        mermaid_js_path=mermaid_js_path,
+    )
+    info["in_sync"] = bool(diag_summary.get("in_sync"))
+    info["sha256"] = diag_summary.get("sha256")
+    return diag_errors, info
+
+
 def check_tla(
     spec_path: Path,
     cfg_path: Path | None = None,
     jar_path: Path | None = None,
     workers: str = "auto",
+    verify_diagram: bool = True,
+    mermaid_js_path: Path | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
-    """Run TLC model checker on `<spec.tla>` with `-metadir` in a temporary directory."""
+    """Run TLC model checker on `<spec.tla>` with `-metadir` in a temp dir and verify paired diagram."""
     resolved_spec = spec_path.expanduser().resolve()
     summary: dict[str, Any] = {
         "spec": resolved_spec.name,
@@ -758,6 +817,7 @@ def check_tla(
         "states_generated": None,
         "distinct_states": None,
         "depth": None,
+        "diagram": None,
     }
     if not resolved_spec.is_file() or resolved_spec.suffix != ".tla":
         return [f"TLA+ spec not found or not a .tla file: {spec_path}"], summary
@@ -818,15 +878,21 @@ def check_tla(
     output = "\n".join(part for part in (proc.stdout, proc.stderr) if part).strip()
     stats = _parse_tlc_stats(output)
     summary.update(stats)
-    if proc.returncode == 0 and "No error has been found" in output:
-        summary["passed"] = True
-        return [], summary
+    if proc.returncode != 0 or "No error has been found" not in output:
+        excerpt_lines = output.splitlines()
+        if len(excerpt_lines) > MAX_TLC_FAILURE_LINES:
+            excerpt_lines = excerpt_lines[-MAX_TLC_FAILURE_LINES:]
+        excerpt = "\n".join(excerpt_lines) if excerpt_lines else f"TLC exited with code {proc.returncode}."
+        return [f"TLC failed for {resolved_spec.name} (exit {proc.returncode}):\n{excerpt}"], summary
 
-    excerpt_lines = output.splitlines()
-    if len(excerpt_lines) > MAX_TLC_FAILURE_LINES:
-        excerpt_lines = excerpt_lines[-MAX_TLC_FAILURE_LINES:]
-    excerpt = "\n".join(excerpt_lines) if excerpt_lines else f"TLC exited with code {proc.returncode}."
-    return [f"TLC failed for {resolved_spec.name} (exit {proc.returncode}):\n{excerpt}"], summary
+    if verify_diagram:
+        diag_errors, diag_info = verify_tla_diagram_pair(resolved_spec, mermaid_js_path=mermaid_js_path)
+        summary["diagram"] = diag_info
+        if diag_errors:
+            return diag_errors, summary
+
+    summary["passed"] = True
+    return [], summary
 
 
 def strip_lean_comments_and_strings(text: str) -> str:
@@ -1113,8 +1179,9 @@ def render_diagram(
     scale: int = DEFAULT_DIAGRAM_SCALE,
     theme: str = "default",
     mermaid_js_path: Path | None = None,
+    check_only: bool = False,
 ) -> tuple[list[str], dict[str, Any]]:
-    """Deterministically render a Mermaid diagram to PNG or JPEG using headless Chromium + local mermaid.min.js."""
+    """Deterministically render a Mermaid diagram to PNG/JPEG or verify SHA-256 parity with `--check`."""
     resolved_input = input_path.expanduser().resolve()
     summary: dict[str, Any] = {
         "input": str(resolved_input),
@@ -1124,6 +1191,7 @@ def render_diagram(
         "height": None,
         "scale": scale,
         "sha256": None,
+        "in_sync": False,
         "passed": False,
     }
     if scale < 1 or scale > 4:
@@ -1147,6 +1215,12 @@ def render_diagram(
         else resolved_input.with_suffix(f".{inferred_fmt}")
     )
     summary["output"] = str(resolved_out)
+
+    if check_only and not resolved_out.is_file():
+        return [
+            f"Missing rendered diagram: {resolved_out} "
+            f"(run yoke-ctl render-diagram {input_path} --out {resolved_out})",
+        ], summary
 
     mermaid_src, src_errors = extract_mermaid_source(resolved_input, block_index=block_index)
     if src_errors or mermaid_src is None:
@@ -1225,8 +1299,10 @@ def render_diagram(
         summary["width"] = width
         summary["height"] = height
 
-        png_target = tmp_root / "render.png" if inferred_fmt == "jpg" else resolved_out
-        resolved_out.parent.mkdir(parents=True, exist_ok=True)
+        final_target = tmp_root / f"check.{inferred_fmt}" if check_only else resolved_out
+        png_target = tmp_root / "render.png" if inferred_fmt == "jpg" else final_target
+        if not check_only:
+            resolved_out.parent.mkdir(parents=True, exist_ok=True)
         shot_proc = subprocess.run(
             [
                 *base_flags,
@@ -1258,17 +1334,28 @@ def render_diagram(
                     "-flatten",
                     "-quality",
                     str(DEFAULT_JPEG_QUALITY),
-                    str(resolved_out),
+                    str(final_target),
                 ],
                 text=True,
                 capture_output=True,
                 check=False,
             )
-            if conv_proc.returncode != 0 or not resolved_out.is_file():
+            if conv_proc.returncode != 0 or not final_target.is_file():
                 err_tail = (conv_proc.stderr or conv_proc.stdout or "").strip().splitlines()[-15:]
                 return [f"JPEG conversion failed (exit {conv_proc.returncode}):\n" + "\n".join(err_tail)], summary
 
-    summary["sha256"] = hashlib.sha256(resolved_out.read_bytes()).hexdigest()
+        rendered_sha = hashlib.sha256(final_target.read_bytes()).hexdigest()
+        summary["sha256"] = rendered_sha
+        if check_only:
+            actual_sha = hashlib.sha256(resolved_out.read_bytes()).hexdigest()
+            if actual_sha != rendered_sha:
+                return [
+                    f"Diagram out of sync: {resolved_out} "
+                    f"(expected sha256 {rendered_sha[:12]}, found {actual_sha[:12]}; "
+                    f"re-run yoke-ctl render-diagram {input_path} --out {resolved_out})",
+                ], summary
+            summary["in_sync"] = True
+
     summary["passed"] = True
     return [], summary
 
@@ -1336,6 +1423,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p_tla.add_argument("--cfg", type=Path, default=None)
     p_tla.add_argument("--jar", type=Path, default=None)
     p_tla.add_argument("--workers", default="auto")
+    p_tla.add_argument("--skip-diagram", action="store_true")
+    p_tla.add_argument("--mermaid-js", type=Path, default=None)
     p_tla.add_argument("--json", action="store_true")
 
     p_lean = sub.add_parser("check-lean")
@@ -1350,6 +1439,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_diag.add_argument("--scale", type=int, default=DEFAULT_DIAGRAM_SCALE)
     p_diag.add_argument("--theme", choices=("default", "neutral", "dark"), default="default")
     p_diag.add_argument("--mermaid-js", type=Path, default=None)
+    p_diag.add_argument("--check", action="store_true")
     p_diag.add_argument("--json", action="store_true")
     return parser
 
@@ -1431,6 +1521,8 @@ def main(argv: list[str] | None = None) -> int:
             cfg_path=args.cfg,
             jar_path=args.jar,
             workers=args.workers,
+            verify_diagram=not args.skip_diagram,
+            mermaid_js_path=args.mermaid_js,
         )
         if args.json:
             print(json.dumps({**summary, "errors": errors}, indent=2))
@@ -1457,13 +1549,15 @@ def main(argv: list[str] | None = None) -> int:
             scale=args.scale,
             theme=args.theme,
             mermaid_js_path=args.mermaid_js,
+            check_only=args.check,
         )
         if args.json:
             print(json.dumps({**summary, "errors": errors}, indent=2))
             return 1 if errors else 0
         sha_short = (summary["sha256"] or "")[:12]
+        prefix = "Diagram in sync" if args.check else "Rendered diagram"
         ok_msg = (
-            f"Rendered diagram: {summary['output']} "
+            f"{prefix}: {summary['output']} "
             f"({summary['width']}x{summary['height']} @{summary['scale']}x, sha256: {sha_short})"
         )
         return _report_errors(errors, ok_msg)

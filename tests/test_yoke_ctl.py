@@ -349,7 +349,7 @@ Offline mode.
             ):
                 out_buf = io.StringIO()
                 with contextlib.redirect_stdout(out_buf):
-                    rc = yoke_ctl.main(["check-tla", str(spec), "--jar", str(jar)])
+                    rc = yoke_ctl.main(["check-tla", str(spec), "--jar", str(jar), "--skip-diagram"])
             self.assertEqual(rc, 0)
             self.assertIn("-metadir", captured_cmd)
             self.assertIn("-noGenerateSpecTE", captured_cmd)
@@ -534,6 +534,113 @@ Offline mode.
             self.assertTrue(jpg_out.is_file())
             self.assertEqual(captured_cmds[-1][0], "/usr/bin/magick")
             self.assertIn("-strip", captured_cmds[-1])
+
+            # --check mode: missing output fails, matching hash passes, drifted hash fails.
+            missing_out = Path(tmp) / "assets" / "missing.png"
+            with mock.patch.object(yoke_ctl, "resolve_chromium", return_value="/usr/bin/chromium-browser"):
+                errors, summary = yoke_ctl.render_diagram(
+                    mmd, out_path=missing_out, check_only=True, mermaid_js_path=js_bundle
+                )
+            self.assertFalse(summary["passed"])
+            self.assertTrue(any("Missing rendered diagram" in err for err in errors))
+
+            with (
+                mock.patch.object(yoke_ctl, "resolve_chromium", return_value="/usr/bin/chromium-browser"),
+                mock.patch.object(yoke_ctl, "resolve_mermaid_js", return_value=js_bundle),
+                mock.patch.object(yoke_ctl.subprocess, "run", side_effect=fake_success),
+            ):
+                check_buf = io.StringIO()
+                with contextlib.redirect_stdout(check_buf):
+                    rc_sync = yoke_ctl.main(
+                        ["render-diagram", str(mmd), "--out", str(png_out), "--check", "--mermaid-js", str(js_bundle)]
+                    )
+            self.assertEqual(rc_sync, 0)
+            self.assertIn("Diagram in sync:", check_buf.getvalue())
+
+            png_out.write_bytes(b"drifted-png-bytes")
+            with (
+                mock.patch.object(yoke_ctl, "resolve_chromium", return_value="/usr/bin/chromium-browser"),
+                mock.patch.object(yoke_ctl, "resolve_mermaid_js", return_value=js_bundle),
+                mock.patch.object(yoke_ctl.subprocess, "run", side_effect=fake_success),
+            ):
+                errors, summary = yoke_ctl.render_diagram(
+                    mmd, out_path=png_out, check_only=True, mermaid_js_path=js_bundle
+                )
+            self.assertFalse(summary["passed"])
+            self.assertTrue(any("Diagram out of sync" in err for err in errors))
+
+    def test_verify_tla_diagram_pair_and_check_tla_enforce_parity(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            spec_dir = Path(tmp)
+            spec = spec_dir / "OrderFlow.tla"
+            spec.write_text("---- MODULE OrderFlow ----\n====\n", encoding="utf-8")
+            jar = spec_dir / "tla2tools.jar"
+            jar.write_text("jar", encoding="utf-8")
+            js_bundle = spec_dir / "mermaid.min.js"
+            js_bundle.write_text("/* stub */", encoding="utf-8")
+
+            # Missing both .mmd and .png.
+            errors, _ = yoke_ctl.verify_tla_diagram_pair(spec, mermaid_js_path=js_bundle)
+            self.assertTrue(any("Missing statechart source" in err for err in errors))
+            self.assertTrue(any("Missing rendered statechart" in err for err in errors))
+
+            # Ambiguous .png + .jpg.
+            mmd = spec_dir / "OrderFlow.mmd"
+            mmd.write_text("stateDiagram-v2\n  [*] --> idle\n", encoding="utf-8")
+            png = spec_dir / "OrderFlow.png"
+            jpg = spec_dir / "OrderFlow.jpg"
+            png.write_bytes(b"rendered-bytes")
+            jpg.write_bytes(b"rendered-bytes")
+            errors, _ = yoke_ctl.verify_tla_diagram_pair(spec, mermaid_js_path=js_bundle)
+            self.assertTrue(any("Ambiguous rendered statecharts" in err for err in errors))
+            jpg.unlink()
+
+            def fake_all(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+                if "tlc2.TLC" in cmd:
+                    if "-h" in cmd:
+                        return subprocess.CompletedProcess(cmd, 0, "-noGenerateSpecTE\n", "")
+                    return subprocess.CompletedProcess(
+                        cmd,
+                        0,
+                        (
+                            "Model checking completed. No error has been found.\n"
+                            "10 states generated, 5 distinct states found, 0 states left on queue.\n"
+                            "The depth of the complete state graph search is 3.\n"
+                        ),
+                        "",
+                    )
+                if "--dump-dom" in cmd:
+                    return subprocess.CompletedProcess(
+                        cmd, 0, '<body data-ready="1" data-width="400" data-height="300"></body>', ""
+                    )
+                for arg in cmd:
+                    if arg.startswith("--screenshot="):
+                        Path(arg.split("=", 1)[1]).write_bytes(b"rendered-bytes")
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+
+            with (
+                mock.patch.object(yoke_ctl, "resolve_executable", return_value="/usr/bin/java"),
+                mock.patch.object(yoke_ctl, "resolve_tla2tools_jar", return_value=jar),
+                mock.patch.object(yoke_ctl, "resolve_chromium", return_value="/usr/bin/chromium-browser"),
+                mock.patch.object(yoke_ctl, "resolve_mermaid_js", return_value=js_bundle),
+                mock.patch.object(yoke_ctl.subprocess, "run", side_effect=fake_all),
+            ):
+                errors, summary = yoke_ctl.check_tla(spec, jar_path=jar, mermaid_js_path=js_bundle)
+            self.assertEqual(errors, [])
+            self.assertTrue(summary["passed"])
+            self.assertTrue(summary["diagram"]["in_sync"])
+
+            png.write_bytes(b"stale-bytes")
+            with (
+                mock.patch.object(yoke_ctl, "resolve_executable", return_value="/usr/bin/java"),
+                mock.patch.object(yoke_ctl, "resolve_tla2tools_jar", return_value=jar),
+                mock.patch.object(yoke_ctl, "resolve_chromium", return_value="/usr/bin/chromium-browser"),
+                mock.patch.object(yoke_ctl, "resolve_mermaid_js", return_value=js_bundle),
+                mock.patch.object(yoke_ctl.subprocess, "run", side_effect=fake_all),
+            ):
+                errors, summary = yoke_ctl.check_tla(spec, jar_path=jar, mermaid_js_path=js_bundle)
+            self.assertFalse(summary["passed"])
+            self.assertTrue(any("Diagram out of sync" in err for err in errors))
 
     def test_live_yoke_repo_passes_audit(self) -> None:
         self.assertEqual(yoke_ctl.audit_yoke_repo(YOKE_ROOT), [])

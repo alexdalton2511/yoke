@@ -34,8 +34,9 @@ The diagram below maps every Yoke entry point (`/sprint`, `/auto-sprint`, `/bug`
 
 ![Yoke workflow and conditional gates](./assets/workflow-gates.png)
 
-Regenerate this image deterministically after editing the Mermaid source in [`assets/workflow-gates.mmd`](./assets/workflow-gates.mmd):
+Regenerate or drift-check this image deterministically after editing [`assets/workflow-gates.mmd`](./assets/workflow-gates.mmd) (`yoke-ctl check-tla` also enforces equally named `<Spec>.tla` ↔ `<Spec>.mmd` ↔ `<Spec>.png`/`.jpg` presence and SHA-256 parity by default):
 
 ```bash
 yoke-ctl render-diagram assets/workflow-gates.mmd --out assets/workflow-gates.png
+yoke-ctl render-diagram assets/workflow-gates.mmd --out assets/workflow-gates.png --check
 ```

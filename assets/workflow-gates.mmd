@@ -28,7 +28,7 @@ flowchart TD
     P2["Phase 2: refine - write docs/specs/slug.md, validate-spec, slice-order"]
     P2 --> G_FORMAL{"Formal Trigger Check (prose in refine)"}
 
-    G_FORMAL -- "Concurrency, locks, If-Match retries, API hand-offs, lazy/bg transitions, crash-resumable migrations" --> F_TLA["Draft formal/tla/*.tla + .cfg, pass yoke-ctl check-tla, render stateDiagram-v2"]
+    G_FORMAL -- "Concurrency, locks, If-Match retries, API hand-offs, lazy/bg transitions, crash-resumable migrations" --> F_TLA["Commit equal-named Spec.tla + Spec.mmd + Spec.png/.jpg (check-tla enforces parity)"]
     G_FORMAL -- "Crown-jewel pure invariants: privacy/redaction, calendar math, reconciliation, partitions" --> F_LEAN_PLAN["Flag Lean 4 stdlib-only proof (no Mathlib) for implement-slices"]
     G_FORMAL -- "Defaults, copy, regex/slugs, DTO/REPR wiring, .NET runtime seams" --> F_SKIP["Skip formal models - keep in unit + ArchitectureAndConventionTests"]
 
@@ -69,7 +69,7 @@ flowchart TD
     IMP_F --> UNIT
 
     %% Shared Primitive: implement-unit + tdd
-    UNIT["implement-unit (fresh self subagent): branch-guard -> tdd red-green -> build/test/format -> validate-commit"]
+    UNIT["implement-unit (fresh self subagent): branch-guard -> tdd red-green (formal oracle/fault stubs if covered) -> tests/format + check-tla/check-lean if formal/ touched -> validate-commit"]
     UNIT --> G_WT_INT{"Used parallel-worktree?"}
     G_WT_INT -- "Yes" --> WT_INT["parallel-worktree: integrate (cherry-pick) -> cleanup -> re-verify on branch"]
     G_WT_INT -- "No" --> G_SCOPE
@@ -83,7 +83,7 @@ flowchart TD
     P6 --> R2["Axis 2: Spec & DoD (ACs, seams, scope creep)"]
     P6 --> R3["Axis 3: Arch & Cyber (ADRs, thin-client, parity, security)"]
     P6 --> G_REV_F{"formal/ files in git diff?"}
-    G_REV_F -- "Yes" --> R4["Formal Audit: weakened invariants, vacuous hypotheses or axiom/sorry, model-to-code seam parity"]
+    G_REV_F -- "Yes" --> R4["Formal Audit: weakened invariants, vacuous hypotheses or axiom/sorry, .tla/.mmd/.png parity (check-tla/render-diagram --check), seam parity"]
     G_REV_F -- "No (blind spot if modelled C#/Dart changed without formal/)" --> R_JOIN
     R1 --> R_JOIN["Merge per-axis report + triage (fix / defer / reject)"]
     R2 --> R_JOIN
