@@ -519,6 +519,132 @@ def worktree_cleanup(repo: Path, unit_ids: list[str], force: bool = False) -> No
         wt_root.rmdir()
 
 
+def _parse_github_origin_slug(repo: Path) -> tuple[str | None, str | None]:
+    """Return `(owner/repo, None)` from `origin` remote URL or `(None, error)`."""
+    proc = _git(repo, "remote", "get-url", "origin", check=False)
+    if proc.returncode != 0:
+        return None, f"Could not read git remote 'origin' in '{repo}'."
+    url = proc.stdout.strip()
+    patterns = (
+        r"^git@github\.com:([^/\s]+)/([^/\s]+?)(?:\.git)?/?$",
+        r"^ssh://git@github\.com/([^/\s]+)/([^/\s]+?)(?:\.git)?/?$",
+        r"^https://github\.com/([^/\s]+)/([^/\s]+?)(?:\.git)?/?$",
+    )
+    for pattern in patterns:
+        match = re.match(pattern, url)
+        if match:
+            return f"{match.group(1)}/{match.group(2)}", None
+    return None, f"Remote 'origin' ({url}) is not a supported GitHub URL."
+
+
+def _normalize_repo_relpath(raw_path: str, repo: Path) -> tuple[str | None, str | None]:
+    """Normalize a local or repo-relative path to a POSIX repo-relative path without traversal."""
+    cleaned = raw_path.strip()
+    if not cleaned:
+        return None, "Image path cannot be empty."
+    candidate = Path(cleaned)
+    if candidate.is_absolute():
+        try:
+            rel = candidate.resolve().relative_to(repo.resolve()).as_posix()
+        except ValueError:
+            return None, f"Path '{raw_path}' is outside repository '{repo}'."
+    else:
+        rel_posix = cleaned.replace("\\", "/")
+        parts = [part for part in rel_posix.split("/") if part and part != "."]
+        if any(part == ".." for part in parts):
+            return None, f"Path '{raw_path}' must not traverse outside the repository."
+        rel = "/".join(parts)
+    if not rel:
+        return None, f"Path '{raw_path}' does not point to a file."
+    return rel, None
+
+
+def _file_exists_at_head(repo: Path, relpath: str) -> bool:
+    return _git(repo, "cat-file", "-e", f"HEAD:{relpath}", check=False).returncode == 0
+
+
+def build_pr_image_url(path: str, repo: Path = Path(".")) -> tuple[str | None, list[str]]:
+    """Build a GitHub raw blob URL pinned to HEAD for a committed image file."""
+    slug, slug_err = _parse_github_origin_slug(repo)
+    if slug_err or slug is None:
+        return None, [slug_err or "Could not resolve GitHub origin."]
+    relpath, path_err = _normalize_repo_relpath(path, repo)
+    if path_err or relpath is None:
+        return None, [path_err or "Invalid image path."]
+    sha_proc = _git(repo, "rev-parse", "HEAD", check=False)
+    if sha_proc.returncode != 0:
+        return None, [f"Could not resolve HEAD commit in '{repo}'."]
+    head_sha = sha_proc.stdout.strip()
+    if not _file_exists_at_head(repo, relpath):
+        return None, [
+            f"Image '{relpath}' is not committed at HEAD ({head_sha[:7]}). Commit it first."
+        ]
+    return f"https://github.com/{slug}/blob/{head_sha}/{relpath}?raw=true", []
+
+
+def _strip_fenced_code_blocks(markdown_text: str) -> str:
+    """Remove triple-backtick and triple-tilde fenced code blocks before scanning prose."""
+    return re.sub(
+        r"(?ms)^(`{3,}|~{3,})[^\n]*\n.*?^\1[ \t]*$",
+        "",
+        markdown_text,
+    )
+
+
+def validate_pr_body_text(text: str, repo: Path = Path(".")) -> list[str]:
+    """Validate markdown image embeds in a PR body resolve via GitHub HTTPS URLs at HEAD."""
+    errors: list[str] = []
+    stripped = _strip_fenced_code_blocks(text)
+    image_re = re.compile(r'!\[[^\]]*\]\(\s*(?:<([^>]+)>|([^\s")]+))(?:\s+"[^"]*")?\s*\)')
+    matches = list(image_re.finditer(stripped))
+    if not matches:
+        return []
+
+    slug, _ = _parse_github_origin_slug(repo)
+    blob_re = re.compile(
+        r"^https://github\.com/([^/]+/[^/]+)/blob/([^/]+)/([^?#]+)(?:\?([^#]*))?(?:#.*)?$"
+    )
+    raw_re = re.compile(
+        r"^https://raw\.githubusercontent\.com/([^/]+/[^/]+)/([^/]+)/([^?#]+)(?:\?[^#]*)?(?:#.*)?$"
+    )
+    for match in matches:
+        target = (match.group(1) or match.group(2) or "").strip()
+        if not target.startswith("https://"):
+            relpath, path_err = _normalize_repo_relpath(target, repo)
+            hint = f"yoke-ctl pr-image-url {relpath}" if (not path_err and relpath) else "yoke-ctl pr-image-url <path>"
+            if not path_err and relpath and _file_exists_at_head(repo, relpath):
+                url, url_errs = build_pr_image_url(relpath, repo)
+                if url and not url_errs:
+                    hint = f"{hint} -> {url}"
+            errors.append(
+                f"Relative or non-HTTPS PR image embed '{target}' will break on GitHub; use {hint}."
+            )
+            continue
+
+        blob_match = blob_re.match(target)
+        if blob_match:
+            url_slug, _ref, relpath, query = blob_match.groups()
+            query_params = [param for param in (query or "").split("&") if param]
+            if "raw=true" not in query_params:
+                errors.append(
+                    f"GitHub blob image URL '{target}' is missing '?raw=true' and will not render inline."
+                )
+            if slug and url_slug.lower() == slug.lower() and not _file_exists_at_head(repo, relpath):
+                errors.append(
+                    f"PR image URL '{target}' references '{relpath}', which does not exist at HEAD."
+                )
+            continue
+
+        raw_match = raw_re.match(target)
+        if raw_match:
+            url_slug, _ref, relpath = raw_match.groups()
+            if slug and url_slug.lower() == slug.lower() and not _file_exists_at_head(repo, relpath):
+                errors.append(
+                    f"PR image URL '{target}' references '{relpath}', which does not exist at HEAD."
+                )
+    return errors
+
+
 def worktree_verify_clean(repo: Path) -> list[str]:
     """Verify no temporary `-wt-` worktrees remain and the working tree is clean."""
     errors = check_branch_guard(repo, require_clean=True)
@@ -1587,6 +1713,14 @@ def _build_parser() -> argparse.ArgumentParser:
     p_diag.add_argument("--mermaid-js", type=Path, default=None)
     p_diag.add_argument("--check", action="store_true")
     p_diag.add_argument("--json", action="store_true")
+
+    p_pr_img = sub.add_parser("pr-image-url")
+    p_pr_img.add_argument("path")
+    p_pr_img.add_argument("--repo", type=Path, default=Path.cwd())
+
+    p_pr_body = sub.add_parser("validate-pr-body")
+    p_pr_body.add_argument("path")
+    p_pr_body.add_argument("--repo", type=Path, default=Path.cwd())
     return parser
 
 
@@ -1708,6 +1842,18 @@ def main(argv: list[str] | None = None) -> int:
             "verify via .mmd/--check, skip visual inspection unless asked)"
         )
         return _report_errors(errors, ok_msg)
+    if args.command == "pr-image-url":
+        url, errors = build_pr_image_url(args.path, repo=args.repo)
+        if errors or url is None:
+            return _report_errors(errors, "")
+        print(url)
+        return 0
+    if args.command == "validate-pr-body":
+        body = sys.stdin.read() if args.path == "-" else _safe_read_text(Path(args.path))
+        return _report_errors(
+            validate_pr_body_text(body, repo=args.repo),
+            "PR body image links are valid.",
+        )
     return 1
 
 

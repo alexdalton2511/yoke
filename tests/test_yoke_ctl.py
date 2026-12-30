@@ -683,6 +683,100 @@ Offline mode.
             self.assertFalse(summary["passed"])
             self.assertTrue(any("Diagram out of sync" in err for err in errors))
 
+    def test_pr_image_url_and_validate_pr_body(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "-C", str(repo), "init", "-b", "main"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "test@example.com"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], check=True)
+            subprocess.run(
+                ["git", "-C", str(repo), "remote", "add", "origin", "git@github.com:acme/demo.git"],
+                check=True,
+            )
+            img = repo / "formal" / "tla" / "Flow.png"
+            img.parent.mkdir(parents=True)
+            img.write_bytes(b"png")
+            untracked = repo / "formal" / "tla" / "Draft.png"
+            untracked.write_bytes(b"png")
+            subprocess.run(["git", "-C", str(repo), "add", "formal/tla/Flow.png"], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "chore: add diagram"], check=True, capture_output=True)
+            head_sha = subprocess.run(
+                ["git", "-C", str(repo), "rev-parse", "HEAD"],
+                check=True,
+                text=True,
+                capture_output=True,
+            ).stdout.strip()
+
+            # SSH remote
+            url, errs = yoke_ctl.build_pr_image_url("formal/tla/Flow.png", repo=repo)
+            self.assertEqual(errs, [])
+            self.assertEqual(url, f"https://github.com/acme/demo/blob/{head_sha}/formal/tla/Flow.png?raw=true")
+
+            # HTTPS remote
+            subprocess.run(
+                ["git", "-C", str(repo), "remote", "set-url", "origin", "https://github.com/acme/demo.git"],
+                check=True,
+            )
+            url, errs = yoke_ctl.build_pr_image_url("formal/tla/Flow.png", repo=repo)
+            self.assertEqual(errs, [])
+            self.assertEqual(url, f"https://github.com/acme/demo/blob/{head_sha}/formal/tla/Flow.png?raw=true")
+
+            # Untracked file rejected
+            url, errs = yoke_ctl.build_pr_image_url("formal/tla/Draft.png", repo=repo)
+            self.assertIsNone(url)
+            self.assertTrue(any("not committed at HEAD" in err for err in errs))
+
+            # Path traversal rejected
+            url, errs = yoke_ctl.build_pr_image_url("../outside.png", repo=repo)
+            self.assertIsNone(url)
+            self.assertTrue(any("traverse outside" in err for err in errs))
+
+            # Non-GitHub remote rejected
+            subprocess.run(
+                ["git", "-C", str(repo), "remote", "set-url", "origin", "https://gitlab.com/acme/demo.git"],
+                check=True,
+            )
+            url, errs = yoke_ctl.build_pr_image_url("formal/tla/Flow.png", repo=repo)
+            self.assertIsNone(url)
+            self.assertTrue(any("not a supported GitHub URL" in err for err in errs))
+
+            # Restore GitHub remote for validate_pr_body tests
+            subprocess.run(
+                ["git", "-C", str(repo), "remote", "set-url", "origin", "git@github.com:acme/demo.git"],
+                check=True,
+            )
+            valid_body = (
+                f"![Flow](https://github.com/acme/demo/blob/{head_sha}/formal/tla/Flow.png?raw=true)\n"
+                "```markdown\n![Example](relative/ignored.png)\n```\n"
+            )
+            self.assertEqual(yoke_ctl.validate_pr_body_text(valid_body, repo=repo), [])
+
+            rel_errs = yoke_ctl.validate_pr_body_text("![Flow](formal/tla/Flow.png)", repo=repo)
+            self.assertEqual(len(rel_errs), 1)
+            self.assertIn("yoke-ctl pr-image-url formal/tla/Flow.png", rel_errs[0])
+            self.assertIn(f"https://github.com/acme/demo/blob/{head_sha}/formal/tla/Flow.png?raw=true", rel_errs[0])
+
+            no_raw_errs = yoke_ctl.validate_pr_body_text(
+                f"![Flow](https://github.com/acme/demo/blob/{head_sha}/formal/tla/Flow.png)",
+                repo=repo,
+            )
+            self.assertEqual(len(no_raw_errs), 1)
+            self.assertIn("?raw=true", no_raw_errs[0])
+
+            missing_errs = yoke_ctl.validate_pr_body_text(
+                f"![Missing](https://github.com/acme/demo/blob/{head_sha}/formal/tla/Nope.png?raw=true)",
+                repo=repo,
+            )
+            self.assertEqual(len(missing_errs), 1)
+            self.assertIn("does not exist at HEAD", missing_errs[0])
+
+            raw_missing_errs = yoke_ctl.validate_pr_body_text(
+                f"![Missing](https://raw.githubusercontent.com/acme/demo/{head_sha}/formal/tla/Nope.png)",
+                repo=repo,
+            )
+            self.assertEqual(len(raw_missing_errs), 1)
+            self.assertIn("does not exist at HEAD", raw_missing_errs[0])
+
     def test_live_yoke_repo_passes_audit(self) -> None:
         self.assertEqual(yoke_ctl.audit_yoke_repo(YOKE_ROOT), [])
 
