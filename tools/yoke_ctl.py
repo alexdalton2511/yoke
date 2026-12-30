@@ -92,7 +92,8 @@ DIAGRAM_DATA_CHROME_H_RE = re.compile(r'data-chrome-h="(\d+)"')
 DIAGRAM_DATA_ERROR_RE = re.compile(r'data-error="([^"]*)"')
 MEASURE_WINDOW_WIDTH = 1000
 MEASURE_WINDOW_HEIGHT = 800
-DIAGRAM_PADDING_PX = 24
+DIAGRAM_PADDING_PX = 32
+DEFAULT_DIAGRAM_THEME = "yoke"
 DEFAULT_DIAGRAM_SCALE = 2
 DEFAULT_JPEG_QUALITY = 92
 MIN_DIAGRAM_DIM_PX = 200
@@ -1083,6 +1084,47 @@ def extract_mermaid_source(input_path: Path, block_index: int = 0) -> tuple[str 
     return stripped, []
 
 
+def _mermaid_init_config(theme: str) -> dict[str, Any]:
+    config: dict[str, Any] = {
+        "startOnLoad": False,
+        "securityLevel": "loose",
+        "deterministicIds": True,
+        "deterministicIDSeed": "yoke",
+        "fontFamily": '"DejaVu Sans", "Liberation Sans", Arial, sans-serif',
+        "flowchart": {
+            "htmlLabels": True,
+            "useMaxWidth": False,
+            "curve": "basis",
+            "nodeSpacing": 48,
+            "rankSpacing": 56,
+            "padding": 14,
+        },
+        "state": {
+            "useMaxWidth": False,
+            "dividerMargin": 10,
+            "padding": 12,
+        },
+    }
+    if theme == "yoke":
+        config["theme"] = "base"
+        config["themeVariables"] = {
+            "primaryColor": "#f8fafc",
+            "primaryTextColor": "#0f172a",
+            "primaryBorderColor": "#475569",
+            "secondaryColor": "#f1f5f9",
+            "tertiaryColor": "#fffbeb",
+            "lineColor": "#475569",
+            "textColor": "#0f172a",
+            "edgeLabelBackground": "#ffffff",
+            "mainBkg": "#f8fafc",
+            "nodeBorder": "#475569",
+            "fontSize": "14px",
+        }
+    else:
+        config["theme"] = theme
+    return config
+
+
 def _build_mermaid_html(
     mermaid_src: str,
     mermaid_js_path: Path,
@@ -1091,7 +1133,7 @@ def _build_mermaid_html(
 ) -> str:
     js_uri = mermaid_js_path.resolve().as_uri()
     src_json = json.dumps(mermaid_src).replace("</", "<\\/")
-    theme_json = json.dumps(theme)
+    init_json = json.dumps(_mermaid_init_config(theme))
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1114,6 +1156,19 @@ def _build_mermaid_html(
     max-width: none !important;
     font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif !important;
   }}
+  #container svg foreignObject {{
+    overflow: visible;
+  }}
+  #container svg .edgeLabel .labelBkg {{
+    background: rgba(255, 255, 255, 0.96) !important;
+    border-radius: 4px;
+    padding: 1px 4px;
+  }}
+  #container svg .node rect,
+  #container svg .statediagram-state rect.basic {{
+    rx: 8px;
+    ry: 8px;
+  }}
 </style>
 <script src="{html.escape(js_uri, quote=True)}"></script>
 </head>
@@ -1124,16 +1179,7 @@ def _build_mermaid_html(
   const src = {src_json};
   const padding = {padding_px};
   try {{
-    mermaid.initialize({{
-      startOnLoad: false,
-      theme: {theme_json},
-      securityLevel: "loose",
-      deterministicIds: true,
-      deterministicIDSeed: "yoke",
-      fontFamily: "\\"DejaVu Sans\\", \\"Liberation Sans\\", Arial, sans-serif",
-      flowchart: {{ htmlLabels: true, useMaxWidth: false }},
-      state: {{ useMaxWidth: false }}
-    }});
+    mermaid.initialize({init_json});
     const {{ svg }} = await mermaid.render("yoke-diagram", src);
     const container = document.getElementById("container");
     container.innerHTML = svg;
@@ -1207,7 +1253,7 @@ def render_diagram(
     fmt: str | None = None,
     block_index: int = 0,
     scale: int = DEFAULT_DIAGRAM_SCALE,
-    theme: str = "default",
+    theme: str = DEFAULT_DIAGRAM_THEME,
     mermaid_js_path: Path | None = None,
     check_only: bool = False,
 ) -> tuple[list[str], dict[str, Any]]:
@@ -1483,7 +1529,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_diag.add_argument("--format", dest="fmt", choices=("png", "jpg", "jpeg"), default=None)
     p_diag.add_argument("--index", type=int, default=0)
     p_diag.add_argument("--scale", type=int, default=DEFAULT_DIAGRAM_SCALE)
-    p_diag.add_argument("--theme", choices=("default", "neutral", "dark"), default="default")
+    p_diag.add_argument("--theme", choices=("yoke", "default", "neutral", "dark"), default=DEFAULT_DIAGRAM_THEME)
     p_diag.add_argument("--mermaid-js", type=Path, default=None)
     p_diag.add_argument("--check", action="store_true")
     p_diag.add_argument("--json", action="store_true")
