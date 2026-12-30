@@ -5,7 +5,10 @@ PLUGIN_DIR="$HOME/.gemini/config/plugins/yoke"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-ITEMS=("plugin.json" "skills" "rules")
+ITEMS=("plugin.json" "skills" "rules" "tools")
+CLI_BIN_DIR="$HOME/.local/bin"
+CLI_LINK="$CLI_BIN_DIR/yoke-ctl"
+CLI_TARGET="$REPO_DIR/tools/yoke_ctl.py"
 
 echo "Yoke Agentic Workflows — Antigravity Plugin Setup"
 echo "================================================="
@@ -14,6 +17,7 @@ echo "This script creates the following symlinks inside ~/.gemini/config/plugins
 for item in "${ITEMS[@]}"; do
     echo "  - $item → $REPO_DIR/$item"
 done
+echo "  - $CLI_LINK → $CLI_TARGET"
 echo ""
 
 setup_plugin_dir() {
@@ -87,5 +91,14 @@ for item in "${ITEMS[@]}"; do
     link_item "$item"
 done
 
+chmod +x "$CLI_TARGET"
+mkdir -p "$CLI_BIN_DIR"
+if [ -L "$CLI_LINK" ] && [ "$(readlink "$CLI_LINK")" = "$CLI_TARGET" ]; then
+    echo "  ✓ $CLI_LINK already symlinked correctly"
+else
+    ln -sfn "$CLI_TARGET" "$CLI_LINK"
+    echo "  ✓ Symlinked $CLI_LINK → $CLI_TARGET"
+fi
+
 echo ""
-echo "Done. Verify with: ls -la ~/.gemini/config/plugins/yoke"
+echo "Done. Verify with: ls -la ~/.gemini/config/plugins/yoke ~/.local/bin/yoke-ctl"

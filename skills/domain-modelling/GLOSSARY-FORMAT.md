@@ -14,4 +14,4 @@ Single context: root `GLOSSARY.md`. Multi-context: root `GLOSSARY-MAP.md` pointi
 _Avoid_: Purchase, transaction
 ```
 
-Bold referenced glossary terms (`**Order**`). Include only project-specific concepts (not generic programming terms) and exclude implementation details. Validate with `python3 tools/yoke_ctl.py validate-glossary GLOSSARY.md`.
+Bold referenced glossary terms (`**Order**`). Include only project-specific concepts (not generic programming terms) and exclude implementation details. Validate with `yoke-ctl validate-glossary GLOSSARY.md`.

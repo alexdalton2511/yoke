@@ -11,4 +11,4 @@ Actively sharpen domain language and record settled decisions as they crystalliz
 - Stress-test relationships with edge-case scenarios and cross-reference claims against production code.
 - Update `GLOSSARY.md` inline (no implementation details; see [GLOSSARY-FORMAT.md](./GLOSSARY-FORMAT.md)). Create `GLOSSARY.md` and `docs/adr/` lazily.
 - Offer an ADR only when a decision is **hard to reverse**, **surprising without context**, and **a real trade-off** (see [ADR-FORMAT.md](./ADR-FORMAT.md)).
-- Verify with `python3 tools/yoke_ctl.py validate-glossary <GLOSSARY.md>` and `python3 tools/yoke_ctl.py validate-adr <docs/adr>`.
+- Verify with `yoke-ctl validate-glossary <GLOSSARY.md>` and `yoke-ctl validate-adr <docs/adr>`.

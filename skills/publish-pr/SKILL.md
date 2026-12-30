@@ -5,7 +5,7 @@ description: "Shared primitive: Push the feature branch and open or update a Pul
 
 # Publish PR
 
-1. Run `python3 tools/yoke_ctl.py worktree --repo . verify-clean` and confirm at least one commit exists ahead of `<base>` (default `origin/main`).
+1. Run `yoke-ctl worktree --repo . verify-clean` and confirm at least one commit exists ahead of `<base>` (default `origin/main`).
 2. In `mode: interactive`, show branch, target (`main`), title, and body and confirm before pushing. Proceed automatically in `mode: autonomous`.
 3. Push `git push -u origin <branch>` (or `git push` for updates). Never push to `main`.
 4. Open via `gh pr create --base main --title "<pr-title>" --body "<summary>"` (append `Closes #<issue>` and `## Assumptions & Tradeoffs` when applicable), or update existing PR via `gh pr edit`. Never merge.

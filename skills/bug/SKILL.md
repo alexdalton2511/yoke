@@ -6,7 +6,7 @@ description: "Lightweight 2-gate surgical bug workflow (triage -> fix-and-verify
 # Bug (2-Gate Surgical Fix)
 
 ## Gate 1 — Triage
-1. Trace and reproduce; write out-of-repo `exploration.md` and verify via `python3 tools/yoke_ctl.py validate-exploration <path>`.
+1. Trace and reproduce; write out-of-repo `exploration.md` and verify via `yoke-ctl validate-exploration <path>`.
 2. Present root cause, options + **Preferred**, agreed regression seam, and `≤15`-word fix intent (`validate-intent`).
 3. If root cause exposes a missing domain model, architectural flaw, or `>1` slice, escalate into `refine` or `arch-cyber-review` carrying `exploration.md` + `sprint-state.md`.
 

@@ -4,7 +4,7 @@ $ErrorActionPreference = "Stop"
 $RepoDir = Split-Path -Parent $PSScriptRoot
 $PluginDir = Join-Path $env:USERPROFILE ".gemini\config\plugins\yoke"
 
-$Items = @("plugin.json", "skills", "rules")
+$Items = @("plugin.json", "skills", "rules", "tools")
 
 Write-Host "Yoke Agentic Workflows - Antigravity Plugin Setup" -ForegroundColor Cyan
 Write-Host "=================================================" -ForegroundColor Cyan

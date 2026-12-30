@@ -16,10 +16,10 @@ Execute one bounded work unit strictly from its **Unit Context Pack** (no broad 
 6. Assigned `worktree_path` (when parallel; keep all reads, edits, checks, and commits inside it).
 
 ## Process
-1. Verify branch sanity (`python3 tools/yoke_ctl.py branch-guard --allow-dirty` or assigned worktree branch; never `main`).
+1. Verify branch sanity (`yoke-ctl branch-guard --allow-dirty` or assigned worktree branch; never `main`).
 2. Run **Red → Green TDD** (`tdd` skill): one failing test at an agreed seam with an independent oracle, then minimal code. No speculative refactoring.
 3. Run targeted tests, affected suite, typecheck, and formatter/analyzer checks.
-4. Validate commit message (`python3 tools/yoke_ctl.py validate-commit`) and create an atomic Conventional Commit.
+4. Validate commit message (`yoke-ctl validate-commit`) and create an atomic Conventional Commit.
 
 **Escalate / Re-plan If**: Agreed seam contradicts module boundaries, contract violates a settled ADR or out-of-scope slice, or unrelated baseline tests fail.
 

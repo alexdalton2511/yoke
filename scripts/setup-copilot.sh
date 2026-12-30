@@ -10,6 +10,9 @@ COPILOT_TARGETS=(
     "instructions:$REPO_DIR/instructions"
     "copilot-instructions.md:$REPO_DIR/instructions/copilot.instructions.md"
 )
+CLI_BIN_DIR="$HOME/.local/bin"
+CLI_LINK="$CLI_BIN_DIR/yoke-ctl"
+CLI_TARGET="$REPO_DIR/tools/yoke_ctl.py"
 
 echo "Yoke Agentic Workflows — Copilot Setup"
 echo "======================================="
@@ -20,6 +23,7 @@ for entry in "${COPILOT_TARGETS[@]}"; do
     target="${entry#*:}"
     echo "  - $item → $target"
 done
+echo "  - $CLI_LINK → $CLI_TARGET"
 echo ""
 
 setup_copilot_dir() {
@@ -95,5 +99,14 @@ for entry in "${COPILOT_TARGETS[@]}"; do
     link_item "$item" "$target"
 done
 
+chmod +x "$CLI_TARGET"
+mkdir -p "$CLI_BIN_DIR"
+if [ -L "$CLI_LINK" ] && [ "$(readlink "$CLI_LINK")" = "$CLI_TARGET" ]; then
+    echo "  ✓ $CLI_LINK already symlinked correctly"
+else
+    ln -sfn "$CLI_TARGET" "$CLI_LINK"
+    echo "  ✓ Symlinked $CLI_LINK → $CLI_TARGET"
+fi
+
 echo ""
-echo "Done. Verify with: ls -la ~/.copilot"
+echo "Done. Verify with: ls -la ~/.copilot ~/.local/bin/yoke-ctl"

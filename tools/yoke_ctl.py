@@ -646,7 +646,7 @@ def audit_yoke_repo(repo_root: Path) -> list[str]:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="yoke_ctl", description=__doc__)
+    parser = argparse.ArgumentParser(prog="yoke-ctl", description=__doc__)
     parser.add_argument("--repo-root", type=Path, default=_repo_root_default())
     sub = parser.add_subparsers(dest="command", required=True)
 

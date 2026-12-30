@@ -9,7 +9,7 @@ Run `discover` → `refine` → `arch-cyber-review` → `dor-dod` → `implement
 
 ## Rules
 - **Session Scratch & Isolation**: Store `sprint-state.md` and `exploration.md` out of repo in `/tmp/<repo>-<slug>/` (shared with subagents); delegate `discover` exploration, `implement-slices`, `review`, and `address-review` to fresh-context subagents. Wait reactively for `research` subagents.
-- **Branch Isolation**: Never edit `main`. Fetch `origin/main`, branch `<type>/<slug>`, record `branch` and `base: origin/main` in `sprint-state.md`. Use `python3 tools/yoke_ctl.py branch-guard` and `parallel-worktree` for parallel tracks.
+- **Branch Isolation**: Never edit `main`. Fetch `origin/main`, branch `<type>/<slug>`, record `branch` and `base: origin/main` in `sprint-state.md`. Use `yoke-ctl branch-guard` and `parallel-worktree` for parallel tracks.
 - **Autonomous Decisions**: Select **Preferred** wherever a phase presents options, recording assumptions and rationale in `sprint-state.md` (and `docs/specs/<slug>.md` when relevant).
 - **Hard Blockers (Halt, cleanup worktrees, switch to `mode: interactive`)**:
   - Contradicting a settled ADR or core `GLOSSARY.md` invariant.
