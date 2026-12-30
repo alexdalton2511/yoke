@@ -98,7 +98,7 @@ flowchart TD
     %% Sprint Phase 8: PR Description
     P8["Phase 8: pr-description - verify-clean, validate-commit title (<=50 chars), draft Why/Approach/Verification"]
     P8 --> G_PR_F{"formal/ files touched?"}
-    G_PR_F -- "Yes" --> PR_F["Emit Behavioural guarantees: diagram PNG/JPEG + Mermaid/theorems, TLC/Lean metrics, hazards, seam-audit table"]
+    G_PR_F -- "Yes" --> PR_F["Emit Behavioural guarantees: diagram PNG/JPEG (no inline source) + Lean theorems, TLC/Lean metrics, hazards, seam-audit table"]
     G_PR_F -- "No" --> G_PUB
     PR_F --> G_PUB{"Publish PR?"}
 
