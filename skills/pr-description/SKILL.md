@@ -10,6 +10,7 @@ description: "Phase 8 (PR Description): Generate a Conventional Commit PR title 
    - **Why (primary)**: Explain the problem, user or operational impact, and constraints or tradeoffs motivating the change (draw from confirmed intent, spec, or ADRs when present).
    - **Approach (secondary, 1–3 bullets max)**: Include only high-level, high-signal behavioral shifts or architectural seams that orient the reviewer; never write file-by-file changelogs, line counts, or diff walkthroughs.
    - **Verification**: Briefly note the checks or tests confirming the change works.
+   - **Behavioural guarantees (when `formal/` is touched)**: Add a concise block with (a) Mermaid `stateDiagram-v2` statechart or Lean theorem list, (b) TLC/Lean verification summary (states/distinct/depth or `0 sorry/axiom`), (c) hazards ruled out or documented, and (d) a compact model-to-code seam-audit table.
 3. Checkpoint `sprint-state.md` (`phase: pr-description`, `pr_title`, `status: complete`) if active.
 
 **Exit Gate**: Present title + description block; when inside `sprint`/`auto-sprint`, hand off to `publish-pr`.

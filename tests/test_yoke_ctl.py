@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 YOKE_ROOT = Path(__file__).resolve().parent.parent
 TROLLEY_ROOT = YOKE_ROOT.parent.parent / "trolley" / "agent_text_audit_code"
@@ -304,6 +305,126 @@ Offline mode.
             self.assertIn("Budget report", fail_out.getvalue())
             self.assertIn("skills/big/SKILL.md", fail_out.getvalue())
             self.assertIn("ERROR:", fail_err.getvalue())
+
+    def test_check_tla_reports_missing_tools_success_and_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            spec = Path(tmp) / "Demo.tla"
+            spec.write_text("---- MODULE Demo ----\n====\n", encoding="utf-8")
+            jar = Path(tmp) / "tla2tools.jar"
+            jar.write_text("jar", encoding="utf-8")
+
+            with mock.patch.object(yoke_ctl, "resolve_executable", return_value=None):
+                errors, summary = yoke_ctl.check_tla(spec, jar_path=jar)
+            self.assertFalse(summary["passed"])
+            self.assertTrue(any("Java runtime not found" in err for err in errors))
+
+            with (
+                mock.patch.object(yoke_ctl, "resolve_executable", return_value="/usr/bin/java"),
+                mock.patch.object(yoke_ctl, "resolve_tla2tools_jar", return_value=None),
+            ):
+                errors, _ = yoke_ctl.check_tla(spec)
+            self.assertTrue(any("tla2tools.jar not found" in err for err in errors))
+
+            captured_cmd: list[str] = []
+
+            def fake_run(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+                if "-h" in cmd:
+                    return subprocess.CompletedProcess(cmd, 0, "-noGenerateSpecTE\n", "")
+                captured_cmd.extend(cmd)
+                return subprocess.CompletedProcess(
+                    cmd,
+                    0,
+                    (
+                        "Model checking completed. No error has been found.\n"
+                        "1,234 states generated, 567 distinct states found, 0 states left on queue.\n"
+                        "The depth of the complete state graph search is 9.\n"
+                    ),
+                    "",
+                )
+
+            with (
+                mock.patch.object(yoke_ctl, "resolve_executable", return_value="/usr/bin/java"),
+                mock.patch.object(yoke_ctl, "resolve_tla2tools_jar", return_value=jar),
+                mock.patch.object(yoke_ctl.subprocess, "run", side_effect=fake_run),
+            ):
+                out_buf = io.StringIO()
+                with contextlib.redirect_stdout(out_buf):
+                    rc = yoke_ctl.main(["check-tla", str(spec), "--jar", str(jar)])
+            self.assertEqual(rc, 0)
+            self.assertIn("-metadir", captured_cmd)
+            self.assertIn("-noGenerateSpecTE", captured_cmd)
+            metadir = captured_cmd[captured_cmd.index("-metadir") + 1]
+            self.assertNotIn(str(spec.parent), metadir)
+            self.assertIn("states: 1234", out_buf.getvalue())
+            self.assertIn("distinct: 567", out_buf.getvalue())
+            self.assertIn("depth: 9", out_buf.getvalue())
+
+            def fake_fail(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+                if "-h" in cmd:
+                    return subprocess.CompletedProcess(cmd, 0, "", "")
+                return subprocess.CompletedProcess(cmd, 12, "Error: Invariant TypeOK is violated.\n", "")
+
+            with (
+                mock.patch.object(yoke_ctl, "resolve_executable", return_value="/usr/bin/java"),
+                mock.patch.object(yoke_ctl, "resolve_tla2tools_jar", return_value=jar),
+                mock.patch.object(yoke_ctl.subprocess, "run", side_effect=fake_fail),
+            ):
+                errors, summary = yoke_ctl.check_tla(spec, jar_path=jar)
+            self.assertFalse(summary["passed"])
+            self.assertTrue(any("Invariant TypeOK is violated" in err for err in errors))
+
+    def test_check_lean_scans_forbidden_keywords_and_runs_lake_build(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            lean_dir = Path(tmp) / "lean"
+            lean_dir.mkdir()
+            (lean_dir / "lakefile.toml").write_text('name = "demo"\n', encoding="utf-8")
+            (lean_dir / "Demo.lean").write_text(
+                '-- sorry axiom in line comment\n'
+                '/- outer /- sorry -/ axiom -/\n'
+                'def msg : String := "sorry axiom"\n'
+                'theorem ok : True := trivial\n',
+                encoding="utf-8",
+            )
+            lake_cache = lean_dir / ".lake" / "pkg"
+            lake_cache.mkdir(parents=True)
+            (lake_cache / "Ignored.lean").write_text("axiom ignored : True\n", encoding="utf-8")
+
+            with mock.patch.object(yoke_ctl, "resolve_executable", return_value=None):
+                errors, _ = yoke_ctl.check_lean(lean_dir)
+            self.assertTrue(any("elan-init.sh" in err for err in errors))
+
+            with (
+                mock.patch.object(yoke_ctl, "resolve_executable", return_value="/usr/bin/lake"),
+                mock.patch.object(
+                    yoke_ctl.subprocess,
+                    "run",
+                    return_value=subprocess.CompletedProcess(["lake", "build"], 0, "Build completed.\n", ""),
+                ),
+            ):
+                out_buf = io.StringIO()
+                with contextlib.redirect_stdout(out_buf):
+                    rc = yoke_ctl.main(["check-lean", str(lean_dir)])
+            self.assertEqual(rc, 0)
+            self.assertIn("0 sorry/axiom", out_buf.getvalue())
+
+            with (
+                mock.patch.object(yoke_ctl, "resolve_executable", return_value="/usr/bin/lake"),
+                mock.patch.object(
+                    yoke_ctl.subprocess,
+                    "run",
+                    return_value=subprocess.CompletedProcess(["lake", "build"], 1, "", "type mismatch\n"),
+                ),
+            ):
+                errors, summary = yoke_ctl.check_lean(lean_dir)
+            self.assertFalse(summary["passed"])
+            self.assertTrue(any("type mismatch" in err for err in errors))
+
+            (lean_dir / "Bad.lean").write_text("theorem bad : False := sorry\naxiom cheat : False\n", encoding="utf-8")
+            with mock.patch.object(yoke_ctl, "resolve_executable", return_value="/usr/bin/lake"):
+                errors, summary = yoke_ctl.check_lean(lean_dir)
+            self.assertFalse(summary["passed"])
+            self.assertTrue(any("Bad.lean:1: forbidden Lean keyword 'sorry'" in err for err in errors))
+            self.assertTrue(any("Bad.lean:2: forbidden Lean keyword 'axiom'" in err for err in errors))
 
     def test_live_yoke_repo_passes_audit(self) -> None:
         self.assertEqual(yoke_ctl.audit_yoke_repo(YOKE_ROOT), [])

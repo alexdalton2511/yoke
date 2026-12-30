@@ -1,6 +1,7 @@
 ## Local configuration
 main.code-workspace
 session-state
+.worktrees/
 
 ## Python
 __pycache__/

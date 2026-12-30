@@ -9,6 +9,7 @@ Audit `docs/specs/<slug>.md` using `exploration.md`, repo rules, `GLOSSARY.md`, 
 
 - **Architecture**: Alignment with rules and ADRs; module depth, seam clarity, thin-client boundary (no client joins, multi-call writes, or 1:1 `ApiClient`→`RemoteService` middle-man layers), blast radius, slice independence; failure modes, idempotency, concurrency, compatibility.
 - **Cyber / Security**: AuthN/AuthZ & least privilege; restricted-resource parity (redact server-side on reads, never in UI; guard by-ID writes); input validation, sanitization, injection; PII/secrets/logging safety; dependency, SSRF, and path-traversal risks.
+- **Formal Checks (when triggered)**: If the spec hits the formal trigger, require passing `yoke-ctl check-tla` on `formal/tla/*.tla` and review concurrency, retry, crash, and privacy invariants (plus any documented hazards) before hardening completes.
 
 Propose concrete hardenings as options + **Preferred**, apply approved changes to `docs/specs/<slug>.md` (auto-apply **Preferred** in `mode: autonomous`; halt only on ADR/security blockers), record qualifying ADRs, refresh `exploration.md` if boundaries changed, and checkpoint `sprint-state.md` (`phase: arch-cyber-review`).
 

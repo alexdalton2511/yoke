@@ -7,8 +7,10 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +63,19 @@ LEAKED_CODE_REF_RE = re.compile(
 BUDGET_MAX_RULES_BYTES = 7_200
 BUDGET_MAX_SINGLE_SKILL_BYTES = 4_500
 BUDGET_MAX_TOTAL_SKILLS_BYTES = 42_000
+
+TLA2TOOLS_CANDIDATES = (
+    Path.home() / ".local" / "share" / "tla" / "tla2tools.jar",
+    Path("/usr/local/share/tla/tla2tools.jar"),
+)
+ELAN_BIN_DIR = Path.home() / ".elan" / "bin"
+LEAN_FORBIDDEN_RE = re.compile(r"\b(sorry|axiom)\b")
+TLC_STATS_RE = re.compile(
+    r"([\d,]+)\s+states generated,\s+([\d,]+)\s+distinct states found",
+)
+TLC_DEPTH_RE = re.compile(r"The depth of the complete state graph search is\s+([\d,]+)")
+TLC_FINAL_DEPTH_RE = re.compile(r"depth\s+(?:of\s+)?([\d,]+)", re.IGNORECASE)
+MAX_TLC_FAILURE_LINES = 40
 
 
 def is_sensitive_filename(path: Path | str) -> bool:
@@ -645,6 +660,292 @@ def audit_yoke_repo(repo_root: Path) -> list[str]:
     return errors
 
 
+def resolve_tla2tools_jar(override: Path | None = None) -> Path | None:
+    """Resolve `tla2tools.jar` from override, `TLA2TOOLS_JAR`, or standard user paths."""
+    candidates: list[Path] = []
+    if override is not None:
+        candidates.append(override)
+    env_jar = os.environ.get("TLA2TOOLS_JAR")
+    if env_jar:
+        candidates.append(Path(env_jar).expanduser())
+    candidates.extend(TLA2TOOLS_CANDIDATES)
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def resolve_executable(name: str, extra_dirs: tuple[Path, ...] = ()) -> str | None:
+    """Resolve an executable from `PATH` or fallback directories."""
+    found = shutil.which(name)
+    if found:
+        return found
+    for directory in extra_dirs:
+        candidate = directory / name
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return None
+
+
+def _parse_tlc_stats(output: str) -> dict[str, int | None]:
+    states_generated: int | None = None
+    distinct_states: int | None = None
+    depth: int | None = None
+    for match in TLC_STATS_RE.finditer(output):
+        states_generated = int(match.group(1).replace(",", ""))
+        distinct_states = int(match.group(2).replace(",", ""))
+    depth_match = TLC_DEPTH_RE.search(output) or TLC_FINAL_DEPTH_RE.search(output)
+    if depth_match:
+        depth = int(depth_match.group(1).replace(",", ""))
+    return {
+        "states_generated": states_generated,
+        "distinct_states": distinct_states,
+        "depth": depth,
+    }
+
+
+def _tlc_supports_no_generate_spec_te(java_bin: str, jar_path: Path) -> bool:
+    try:
+        proc = subprocess.run(
+            [java_bin, "-cp", str(jar_path), "tlc2.TLC", "-h"],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return False
+    combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    return "-noGenerateSpecTE" in combined
+
+
+def _cleanup_generated_ttrace(spec_dir: Path, stem: str, before: set[Path]) -> None:
+    for candidate in spec_dir.glob(f"{stem}_TTrace_*"):
+        if candidate not in before and candidate.is_file():
+            try:
+                candidate.unlink()
+            except OSError:
+                pass
+
+
+def check_tla(
+    spec_path: Path,
+    cfg_path: Path | None = None,
+    jar_path: Path | None = None,
+    workers: str = "auto",
+) -> tuple[list[str], dict[str, Any]]:
+    """Run TLC model checker on `<spec.tla>` with `-metadir` in a temporary directory."""
+    resolved_spec = spec_path.expanduser().resolve()
+    summary: dict[str, Any] = {
+        "spec": resolved_spec.name,
+        "passed": False,
+        "states_generated": None,
+        "distinct_states": None,
+        "depth": None,
+    }
+    if not resolved_spec.is_file() or resolved_spec.suffix != ".tla":
+        return [f"TLA+ spec not found or not a .tla file: {spec_path}"], summary
+
+    resolved_cfg: Path | None = None
+    if cfg_path is not None:
+        candidate_cfg = cfg_path.expanduser().resolve()
+        if not candidate_cfg.is_file():
+            return [f"TLA+ config file not found: {cfg_path}"], summary
+        resolved_cfg = candidate_cfg
+    else:
+        sibling_cfg = resolved_spec.with_suffix(".cfg")
+        if sibling_cfg.is_file():
+            resolved_cfg = sibling_cfg
+
+    java_bin = resolve_executable("java")
+    if java_bin is None:
+        return [
+            "Java runtime not found on PATH. Install OpenJDK (e.g., java-21-openjdk) "
+            "and re-run scripts/install-formal-tools.sh.",
+        ], summary
+
+    resolved_jar = resolve_tla2tools_jar(jar_path)
+    if resolved_jar is None:
+        return [
+            "tla2tools.jar not found. Set TLA2TOOLS_JAR or install to "
+            "~/.local/share/tla/tla2tools.jar (run yoke's scripts/install-formal-tools.sh).",
+        ], summary
+
+    before_traces = set(resolved_spec.parent.glob(f"{resolved_spec.stem}_TTrace_*"))
+    with tempfile.TemporaryDirectory(prefix="yoke-tlc-") as tmp_dir:
+        cmd = [
+            java_bin,
+            "-XX:+UseParallelGC",
+            "-cp",
+            str(resolved_jar),
+            "tlc2.TLC",
+            "-metadir",
+            tmp_dir,
+            "-cleanup",
+            "-workers",
+            str(workers),
+        ]
+        if _tlc_supports_no_generate_spec_te(java_bin, resolved_jar):
+            cmd.append("-noGenerateSpecTE")
+        if resolved_cfg is not None:
+            cmd.extend(["-config", str(resolved_cfg)])
+        cmd.append(str(resolved_spec))
+        proc = subprocess.run(
+            cmd,
+            cwd=str(resolved_spec.parent),
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+    _cleanup_generated_ttrace(resolved_spec.parent, resolved_spec.stem, before_traces)
+
+    output = "\n".join(part for part in (proc.stdout, proc.stderr) if part).strip()
+    stats = _parse_tlc_stats(output)
+    summary.update(stats)
+    if proc.returncode == 0 and "No error has been found" in output:
+        summary["passed"] = True
+        return [], summary
+
+    excerpt_lines = output.splitlines()
+    if len(excerpt_lines) > MAX_TLC_FAILURE_LINES:
+        excerpt_lines = excerpt_lines[-MAX_TLC_FAILURE_LINES:]
+    excerpt = "\n".join(excerpt_lines) if excerpt_lines else f"TLC exited with code {proc.returncode}."
+    return [f"TLC failed for {resolved_spec.name} (exit {proc.returncode}):\n{excerpt}"], summary
+
+
+def strip_lean_comments_and_strings(text: str) -> str:
+    """Strip Lean 4 line/nested-block comments and string literals while keeping newlines."""
+    out: list[str] = []
+    i = 0
+    length = len(text)
+    block_depth = 0
+    in_line_comment = False
+    in_string = False
+
+    while i < length:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < length else ""
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+                out.append("\n")
+            else:
+                out.append(" ")
+            i += 1
+        elif block_depth > 0:
+            if ch == "/" and nxt == "-":
+                block_depth += 1
+                out.extend((" ", " "))
+                i += 2
+            elif ch == "-" and nxt == "/":
+                block_depth -= 1
+                out.extend((" ", " "))
+                i += 2
+            else:
+                out.append("\n" if ch == "\n" else " ")
+                i += 1
+        elif in_string:
+            if ch == "\\" and i + 1 < length:
+                out.extend((" ", "\n" if nxt == "\n" else " "))
+                i += 2
+            elif ch == '"':
+                in_string = False
+                out.append(" ")
+                i += 1
+            else:
+                out.append("\n" if ch == "\n" else " ")
+                i += 1
+        else:
+            if ch == "-" and nxt == "-":
+                in_line_comment = True
+                out.extend((" ", " "))
+                i += 2
+            elif ch == "/" and nxt == "-":
+                block_depth = 1
+                out.extend((" ", " "))
+                i += 2
+            elif ch == '"':
+                in_string = True
+                out.append(" ")
+                i += 1
+            else:
+                out.append(ch)
+                i += 1
+    return "".join(out)
+
+
+def _iter_lean_files(lean_dir: Path) -> list[Path]:
+    return sorted(
+        path
+        for path in lean_dir.rglob("*.lean")
+        if ".lake" not in path.relative_to(lean_dir).parts
+    )
+
+
+def scan_lean_forbidden(lean_dir: Path) -> list[str]:
+    """Fail if any non-`.lake` Lean file contains non-comment/non-string `sorry` or `axiom`."""
+    errors: list[str] = []
+    for lean_file in _iter_lean_files(lean_dir):
+        if is_sensitive_filename(lean_file):
+            continue
+        cleaned = strip_lean_comments_and_strings(_safe_read_text(lean_file))
+        rel = lean_file.relative_to(lean_dir)
+        for line_no, line in enumerate(cleaned.splitlines(), start=1):
+            for match in LEAN_FORBIDDEN_RE.finditer(line):
+                errors.append(f"{rel}:{line_no}: forbidden Lean keyword '{match.group(1)}'")
+    return errors
+
+
+def check_lean(lean_dir: Path) -> tuple[list[str], dict[str, Any]]:
+    """Verify Lean 4 project builds with `lake build` and contains zero `sorry` or `axiom`."""
+    resolved_dir = lean_dir.expanduser().resolve()
+    summary: dict[str, Any] = {
+        "dir": resolved_dir.name,
+        "files": 0,
+        "passed": False,
+    }
+    if not resolved_dir.is_dir():
+        return [f"Lean directory not found: {lean_dir}"], summary
+    has_lakefile = (resolved_dir / "lakefile.toml").is_file() or (resolved_dir / "lakefile.lean").is_file()
+    if not has_lakefile:
+        return [f"No lakefile.toml or lakefile.lean found in: {lean_dir}"], summary
+
+    lean_files = _iter_lean_files(resolved_dir)
+    summary["files"] = len(lean_files)
+    errors = scan_lean_forbidden(resolved_dir)
+    if errors:
+        return errors, summary
+
+    lake_bin = resolve_executable("lake", (ELAN_BIN_DIR,))
+    if lake_bin is None:
+        return [
+            "Lean 4 (`lake`) not found. Install elan via "
+            "https://elan.lean-lang.org/elan-init.sh or run yoke's scripts/install-formal-tools.sh.",
+        ], summary
+
+    env = os.environ.copy()
+    if ELAN_BIN_DIR.is_dir():
+        current_path = env.get("PATH", "")
+        if str(ELAN_BIN_DIR) not in current_path.split(os.pathsep):
+            env["PATH"] = f"{ELAN_BIN_DIR}{os.pathsep}{current_path}" if current_path else str(ELAN_BIN_DIR)
+
+    proc = subprocess.run(
+        [lake_bin, "build"],
+        cwd=str(resolved_dir),
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        output = "\n".join(part for part in (proc.stdout, proc.stderr) if part).strip()
+        excerpt_lines = output.splitlines()[-MAX_TLC_FAILURE_LINES:]
+        excerpt = "\n".join(excerpt_lines) if excerpt_lines else f"lake build exited with code {proc.returncode}."
+        return [f"lake build failed in {resolved_dir.name} (exit {proc.returncode}):\n{excerpt}"], summary
+
+    summary["passed"] = True
+    return [], summary
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="yoke-ctl", description=__doc__)
     parser.add_argument("--repo-root", type=Path, default=_repo_root_default())
@@ -702,6 +1003,17 @@ def _build_parser() -> argparse.ArgumentParser:
 
     p_audit = sub.add_parser("audit-repo")
     p_audit.add_argument("--report", action="store_true")
+
+    p_tla = sub.add_parser("check-tla")
+    p_tla.add_argument("spec", type=Path)
+    p_tla.add_argument("--cfg", type=Path, default=None)
+    p_tla.add_argument("--jar", type=Path, default=None)
+    p_tla.add_argument("--workers", default="auto")
+    p_tla.add_argument("--json", action="store_true")
+
+    p_lean = sub.add_parser("check-lean")
+    p_lean.add_argument("dir", type=Path)
+    p_lean.add_argument("--json", action="store_true")
     return parser
 
 
@@ -776,6 +1088,29 @@ def main(argv: list[str] | None = None) -> int:
         if args.report:
             print(format_budget_report(compute_repo_budget(args.repo_root)))
         return _report_errors(audit_yoke_repo(args.repo_root), "Yoke repo audit passed.")
+    if args.command == "check-tla":
+        errors, summary = check_tla(
+            args.spec,
+            cfg_path=args.cfg,
+            jar_path=args.jar,
+            workers=args.workers,
+        )
+        if args.json:
+            print(json.dumps({**summary, "errors": errors}, indent=2))
+            return 1 if errors else 0
+        ok_msg = (
+            f"TLA+ passed: {summary['spec']} "
+            f"(states: {summary['states_generated']}, distinct: {summary['distinct_states']}, "
+            f"depth: {summary['depth']})"
+        )
+        return _report_errors(errors, ok_msg)
+    if args.command == "check-lean":
+        errors, summary = check_lean(args.dir)
+        if args.json:
+            print(json.dumps({**summary, "errors": errors}, indent=2))
+            return 1 if errors else 0
+        ok_msg = f"Lean 4 passed: {summary['dir']} ({summary['files']} files, 0 sorry/axiom)"
+        return _report_errors(errors, ok_msg)
     return 1
 
 
