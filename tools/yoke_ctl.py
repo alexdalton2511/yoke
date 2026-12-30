@@ -1106,6 +1106,7 @@ def _build_mermaid_html(
   }}
   #container svg {{
     display: block;
+    overflow: visible;
     max-width: none !important;
     font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif !important;
   }}
@@ -1137,13 +1138,36 @@ def _build_mermaid_html(
       throw new Error("Mermaid did not emit an SVG element.");
     }}
     svgEl.style.maxWidth = "none";
+    svgEl.style.overflow = "visible";
+    try {{
+      const bbox = svgEl.getBBox();
+      const margin = 8;
+      const vb = svgEl.viewBox && svgEl.viewBox.baseVal;
+      const vbX = (vb && vb.width > 0) ? vb.x : bbox.x;
+      const vbY = (vb && vb.height > 0) ? vb.y : bbox.y;
+      const vbR = (vb && vb.width > 0) ? (vb.x + vb.width) : (bbox.x + bbox.width);
+      const vbB = (vb && vb.height > 0) ? (vb.y + vb.height) : (bbox.y + bbox.height);
+      const minX = Math.min(vbX, bbox.x - margin);
+      const minY = Math.min(vbY, bbox.y - margin);
+      const maxX = Math.max(vbR, bbox.x + bbox.width + margin);
+      const maxY = Math.max(vbB, bbox.y + bbox.height + margin);
+      const nextW = Math.ceil(maxX - minX);
+      const nextH = Math.ceil(maxY - minY);
+      if (minX < vbX || minY < vbY || maxX > vbR || maxY > vbB) {{
+        svgEl.setAttribute("viewBox", `${{minX}} ${{minY}} ${{nextW}} ${{nextH}}`);
+        svgEl.setAttribute("width", String(nextW));
+        svgEl.setAttribute("height", String(nextH));
+      }}
+    }} catch (_bboxErr) {{
+      // Ignore getBBox errors on environments without layout boxes.
+    }}
     const rect = svgEl.getBoundingClientRect();
     let width = rect.width;
     let height = rect.height;
-    const vb = svgEl.viewBox && svgEl.viewBox.baseVal;
-    if ((!width || !height) && vb && vb.width && vb.height) {{
-      width = vb.width;
-      height = vb.height;
+    const vbFinal = svgEl.viewBox && svgEl.viewBox.baseVal;
+    if ((!width || !height) && vbFinal && vbFinal.width && vbFinal.height) {{
+      width = vbFinal.width;
+      height = vbFinal.height;
     }}
     document.body.dataset.width = String(Math.ceil(width + padding * 2));
     document.body.dataset.height = String(Math.ceil(height + padding * 2));
