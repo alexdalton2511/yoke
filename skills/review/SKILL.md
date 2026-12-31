@@ -5,7 +5,7 @@ description: "Phase 6 (Code Review): Three-axis diff review against Standards & 
 
 # Code Review
 
-Compare `HEAD` against `<base>` (from `sprint-state.md` or user) across three strictly separate axes so passing one never masks failing another.
+Compare `HEAD` against `<base>` (default `main`) inside `worktree_path` (from `sprint-state.md` or user) across three strictly separate axes so passing one never masks failing another.
 
 1. **Pin Diff & Rules**: Verify `<base>` resolves and `git diff <base>...HEAD` is non-empty. Load matching stack rules (`rules/*.md` / `instructions/*`) for touched extensions and resolve originating spec/ticket (skip **Spec & DoD** if confirmed absent).
 2. **Parallel Fresh-Context Subagents**: Dispatch three read-only `research` subagents with `<base>...HEAD`, `exploration.md`, and axis-specific pointers (no broad repo re-exploration):

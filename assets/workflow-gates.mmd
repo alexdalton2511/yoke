@@ -14,7 +14,7 @@ flowchart TD
     end
 
     subgraph SG_PLAN["Plan and Formal Gate (Phases 1-4)"]
-        P1["Phase 1: discover - GLOSSARY, ADRs, research, validate-exploration"]
+        P1["Phase 1: discover - worktree create (pull main -> .worktrees/slug), GLOSSARY, ADRs, research, validate-exploration"]
         G_DISC{"Mode?"}:::gate
         G_DISC_H["Human Gate: review 2-3 options + Preferred"]
         G_DISC_A["Auto-pick Preferred, log in sprint-state.md"]
@@ -29,7 +29,7 @@ flowchart TD
         G_ARCH_F{"Formal triggered?"}:::gate
         ARCH_TLA["Require check-tla green; review invariants + hazards"]:::formal
         G_BLOCK{"Hard blocker?"}:::gate
-        HALT(["HALT: cleanup worktrees, switch to interactive"]):::halt
+        HALT(["HALT: cleanup -wt- worktrees (keep sprint worktree), switch to interactive"]):::halt
 
         P4["Phase 4: dor-dod - verify DoR, DoD, validate-intent (<=15w)"]
         G_DOR_F{"Formal triggered?"}:::gate
@@ -42,7 +42,7 @@ flowchart TD
     subgraph SG_EXEC["Execute (Phase 5 + Bug Path)"]
         BUG_G1["Bug Gate 1: triage, exploration.md, validate-intent (<=15w)"]
         BUG_ESC{"Missing model, arch flaw, or >1 slice?"}:::gate
-        BUG_G2["Bug Gate 2: branch-guard, fix/slug, Unit Context Pack"]
+        BUG_G2["Bug Gate 2: worktree create fix/slug (pull main), Unit Context Pack"]
 
         P5["Phase 5: implement-slices - slice-order waves, branch-guard"]
         G_WAVE{"Parallel wave (>1 slice)?"}:::gate
@@ -73,8 +73,11 @@ flowchart TD
         PR_F["Behavioural guarantees: PNG/JPEG by path (no inline Mermaid source, no image inspection), Lean theorems, metrics, hazards, seam-audit table"]:::formal
         G_PUB{"Publish PR?"}:::gate
         DONE(["Done: copyable PR description"]):::entry
+        PUB_SYNC["publish-pr: verify-clean, worktree sync-main (pull main, rebase if updated)"]
+        G_MAIN{"main updated & related (or conflict)?"}:::gate
+        PUB_ALIGN["Human Gate: inspect merged intent, propose alignment updates"]
         PUB_H["Human Gate: confirm branch, main, title, body"]
-        PUB_PUSH["publish-pr: verify-clean, git push branch, gh pr create/edit (never merge)"]
+        PUB_PUSH["publish-pr: re-verify if rebased, push (--force-with-lease if pushed), validate-pr-body, gh pr create/edit (never merge)"]
         RETRO(["Optional: /retro -> encode steering in yoke-ctl"]):::entry
     end
 
@@ -155,7 +158,12 @@ flowchart TD
     G_PR_F -- "No" --> G_PUB
     PR_F --> G_PUB
     G_PUB -- "No" --> DONE
-    G_PUB -- "Yes (interactive)" --> PUB_H
-    G_PUB -- "Yes (autonomous)" --> PUB_PUSH
+    G_PUB -- "Yes" --> PUB_SYNC
+    PUB_SYNC --> G_MAIN
+    G_MAIN -- "Yes: align" --> PUB_ALIGN
+    PUB_ALIGN -- "scope/spec/ADR change" --> P2
+    PUB_ALIGN -- "impl alignment (delegate)" --> P5
+    G_MAIN -- "No (interactive)" --> PUB_H
+    G_MAIN -- "No (autonomous)" --> PUB_PUSH
     PUB_H --> PUB_PUSH
     PUB_PUSH --> RETRO

@@ -470,6 +470,227 @@ def check_branch_guard(repo: Path, require_clean: bool = True) -> list[str]:
     return errors
 
 
+WORKTREE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def _git_common_repo_root(repo: Path) -> Path:
+    """Resolve the shared repository root directory from either the main checkout or a worktree."""
+    raw = _git(repo, "rev-parse", "--git-common-dir").stdout.strip()
+    common_dir = Path(raw)
+    if not common_dir.is_absolute():
+        common_dir = (repo.resolve() / common_dir).resolve()
+    else:
+        common_dir = common_dir.resolve()
+    return common_dir.parent if common_dir.name == ".git" else common_dir
+
+
+def _find_worktree_for_branch(repo: Path, branch: str) -> Path | None:
+    """Return the worktree path that currently has `branch` checked out, if any."""
+    target_ref = f"refs/heads/{branch}"
+    wt_list = _git(repo, "worktree", "list", "--porcelain").stdout
+    current_wt: Path | None = None
+    for line in wt_list.splitlines():
+        if line.startswith("worktree "):
+            current_wt = Path(line.split(" ", 1)[1]).resolve()
+        elif line.startswith("branch ") and current_wt is not None:
+            if line.split(" ", 1)[1] == target_ref:
+                return current_wt
+        elif not line.strip():
+            current_wt = None
+    return None
+
+
+def _derive_worktree_slug(branch: str, slug_override: str | None = None) -> tuple[str | None, str | None]:
+    """Validate `branch` and derive a safe directory slug under `.worktrees/`."""
+    cleaned_branch = branch.strip()
+    if not cleaned_branch:
+        return None, "Branch name cannot be empty."
+    if any(ch.isspace() for ch in cleaned_branch):
+        return None, f"Branch name '{cleaned_branch}' must not contain whitespace."
+    if cleaned_branch in {"main", "master"}:
+        return None, f"Refusing to create a worktree for protected branch '{cleaned_branch}'."
+    if ".." in cleaned_branch or "-wt-" in cleaned_branch:
+        return None, f"Branch name '{cleaned_branch}' must not contain '..' or '-wt-'."
+    if cleaned_branch.startswith("/") or cleaned_branch.endswith("/"):
+        return None, f"Branch name '{cleaned_branch}' must not start or end with '/'."
+
+    if slug_override is not None:
+        slug = slug_override.strip()
+    else:
+        slug = cleaned_branch.split("/", 1)[1] if "/" in cleaned_branch else cleaned_branch
+        slug = slug.replace("/", "-")
+    if not slug or slug in {".", ".."} or not WORKTREE_SLUG_RE.match(slug):
+        return None, f"Derived worktree slug '{slug}' is invalid (use [A-Za-z0-9._-])."
+    return slug, None
+
+
+def pull_base_branch(repo: Path, base: str = "main", remote: str = "origin") -> tuple[str | None, list[str]]:
+    """Fetch `remote/base` and fast-forward local `base` without disturbing unrelated checkouts."""
+    common_root = _git_common_repo_root(repo)
+    fetch_proc = _git(common_root, "fetch", remote, base, check=False)
+    if fetch_proc.returncode != 0:
+        detail = (fetch_proc.stderr or fetch_proc.stdout).strip()
+        return None, [f"Failed to fetch '{remote}/{base}': {detail}"]
+
+    target_sha = _git(common_root, "rev-parse", "FETCH_HEAD").stdout.strip()
+    local_ref = f"refs/heads/{base}"
+    verify_proc = _git(common_root, "rev-parse", "--verify", local_ref, check=False)
+    if verify_proc.returncode != 0:
+        _git(common_root, "branch", base, target_sha)
+        return target_sha, []
+
+    current_sha = verify_proc.stdout.strip()
+    if current_sha == target_sha:
+        return target_sha, []
+
+    is_anc = _git(common_root, "merge-base", "--is-ancestor", current_sha, target_sha, check=False).returncode == 0
+    if not is_anc:
+        return None, [
+            f"Local '{base}' ({current_sha[:7]}) cannot fast-forward to '{remote}/{base}' "
+            f"({target_sha[:7]}). Resolve divergence on '{base}' first."
+        ]
+
+    base_wt = _find_worktree_for_branch(common_root, base)
+    if base_wt is not None:
+        ff_proc = _git(base_wt, "merge", "--ff-only", target_sha, check=False)
+        if ff_proc.returncode != 0:
+            detail = (ff_proc.stderr or ff_proc.stdout).strip()
+            return None, [f"Could not fast-forward checked-out '{base}' in '{base_wt}': {detail}"]
+    else:
+        _git(common_root, "branch", "-f", base, target_sha)
+    return target_sha, []
+
+
+def worktree_create(
+    repo: Path,
+    branch: str,
+    slug: str | None = None,
+    base: str = "main",
+    remote: str = "origin",
+    pull: bool = True,
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """Pull latest `base` (optional) and create `.worktrees/<slug>` on a new branch based on `base`."""
+    resolved_slug, slug_err = _derive_worktree_slug(branch, slug_override=slug)
+    if slug_err or resolved_slug is None:
+        return None, [slug_err or "Invalid branch or worktree slug."]
+
+    cleaned_branch = branch.strip()
+    common_root = _git_common_repo_root(repo)
+    if pull:
+        base_sha, pull_errors = pull_base_branch(common_root, base=base, remote=remote)
+        if pull_errors or base_sha is None:
+            return None, pull_errors
+    else:
+        verify_base = _git(common_root, "rev-parse", "--verify", f"refs/heads/{base}", check=False)
+        if verify_base.returncode != 0:
+            return None, [f"Base branch '{base}' does not exist locally."]
+        base_sha = verify_base.stdout.strip()
+
+    wt_path = common_root / ".worktrees" / resolved_slug
+    if wt_path.exists():
+        return None, [f"Worktree path already exists: {wt_path}"]
+    if _git(common_root, "rev-parse", "--verify", f"refs/heads/{cleaned_branch}", check=False).returncode == 0:
+        return None, [f"Branch '{cleaned_branch}' already exists."]
+
+    wt_path.parent.mkdir(parents=True, exist_ok=True)
+    add_proc = _git(common_root, "worktree", "add", str(wt_path), "-b", cleaned_branch, base, check=False)
+    if add_proc.returncode != 0:
+        detail = (add_proc.stderr or add_proc.stdout).strip()
+        return None, [f"Failed to create worktree '{wt_path}': {detail}"]
+
+    gitignored = _git(common_root, "check-ignore", "-q", ".worktrees", check=False).returncode == 0
+    return {
+        "repo_root": str(common_root),
+        "worktree_path": str(wt_path),
+        "branch": cleaned_branch,
+        "base": base,
+        "base_sha": base_sha,
+        "gitignored": gitignored,
+    }, []
+
+
+def worktree_sync_main(
+    repo: Path,
+    base: str = "main",
+    remote: str = "origin",
+    pull: bool = True,
+) -> tuple[dict[str, Any] | None, list[str]]:
+    """Pull latest `base`, report incoming changes, and rebase the clean worktree onto `base`."""
+    clean_errors = worktree_verify_clean(repo)
+    if clean_errors:
+        return None, clean_errors
+
+    branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    pre_head_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
+
+    if pull:
+        new_base_sha, pull_errors = pull_base_branch(repo, base=base, remote=remote)
+        if pull_errors or new_base_sha is None:
+            return None, pull_errors
+    else:
+        verify_base = _git(repo, "rev-parse", "--verify", f"refs/heads/{base}", check=False)
+        if verify_base.returncode != 0:
+            return None, [f"Base branch '{base}' does not exist locally."]
+        new_base_sha = verify_base.stdout.strip()
+
+    old_base_sha = _git(repo, "merge-base", "HEAD", base).stdout.strip()
+    ahead_commits = _git(repo, "rev-list", f"{old_base_sha}..HEAD").stdout.splitlines()
+    incoming_raw = _git(
+        repo, "log", "--reverse", "--format=%H\t%s", f"{old_base_sha}..{new_base_sha}"
+    ).stdout.splitlines()
+    incoming_commits = []
+    for line in incoming_raw:
+        if not line.strip():
+            continue
+        sha, subject = line.split("\t", 1) if "\t" in line else (line, "")
+        incoming_commits.append({"sha": sha, "subject": subject})
+
+    worktree_files = sorted(
+        f for f in _git(repo, "diff", "--name-only", f"{old_base_sha}..HEAD").stdout.splitlines() if f
+    )
+    incoming_files = sorted(
+        f for f in _git(repo, "diff", "--name-only", f"{old_base_sha}..{new_base_sha}").stdout.splitlines() if f
+    )
+    overlapping_files = sorted(set(worktree_files) & set(incoming_files))
+
+    summary: dict[str, Any] = {
+        "branch": branch,
+        "base": base,
+        "old_base_sha": old_base_sha,
+        "new_base_sha": new_base_sha,
+        "head_sha": pre_head_sha,
+        "ahead_count": len(ahead_commits),
+        "updated": bool(incoming_commits),
+        "rebased": False,
+        "conflict": False,
+        "conflict_files": [],
+        "incoming_commits": incoming_commits,
+        "incoming_files": incoming_files,
+        "worktree_files": worktree_files,
+        "overlapping_files": overlapping_files,
+    }
+    if not incoming_commits:
+        return summary, []
+
+    rebase_proc = _git(repo, "rebase", base, check=False)
+    if rebase_proc.returncode == 0:
+        summary["rebased"] = True
+        summary["head_sha"] = _git(repo, "rev-parse", "HEAD").stdout.strip()
+        return summary, []
+
+    conflict_files = sorted(
+        f for f in _git(repo, "diff", "--name-only", "--diff-filter=U", check=False).stdout.splitlines() if f
+    )
+    _git(repo, "rebase", "--abort", check=False)
+    summary["conflict"] = True
+    summary["conflict_files"] = conflict_files
+    conflict_label = ", ".join(conflict_files) if conflict_files else "see git output"
+    return summary, [
+        f"Rebase onto '{base}' conflicted and was aborted to keep worktree clean "
+        f"(conflicts: {conflict_label}). Inspect {old_base_sha[:7]}..{new_base_sha[:7]} before aligning."
+    ]
+
+
 def worktree_spawn(repo: Path, unit_ids: list[str]) -> dict[str, Any]:
     """Spawn temporary parallel git worktrees under `.worktrees/<unit-id>`."""
     errors = check_branch_guard(repo, require_clean=True)
@@ -646,11 +867,13 @@ def validate_pr_body_text(text: str, repo: Path = Path(".")) -> list[str]:
 
 
 def worktree_verify_clean(repo: Path) -> list[str]:
-    """Verify no temporary `-wt-` worktrees remain and the working tree is clean."""
+    """Verify no temporary `-wt-` worktrees remain for the active branch and the working tree is clean."""
     errors = check_branch_guard(repo, require_clean=True)
+    branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    temp_prefix = f"branch refs/heads/{branch}-wt-"
     wt_list = _git(repo, "worktree", "list", "--porcelain").stdout
     for line in wt_list.splitlines():
-        if line.startswith("branch ") and "-wt-" in line:
+        if line.startswith(temp_prefix):
             errors.append(f"Leftover temporary worktree branch: {line.split(' ', 1)[1]}")
     return errors
 
@@ -1677,6 +1900,16 @@ def _build_parser() -> argparse.ArgumentParser:
     p_wt = sub.add_parser("worktree")
     p_wt.add_argument("--repo", type=Path, default=Path.cwd())
     wt_sub = p_wt.add_subparsers(dest="wt_command", required=True)
+    wt_create = wt_sub.add_parser("create")
+    wt_create.add_argument("branch")
+    wt_create.add_argument("--slug", default=None)
+    wt_create.add_argument("--base", default="main")
+    wt_create.add_argument("--remote", default="origin")
+    wt_create.add_argument("--no-pull", action="store_true")
+    wt_sync = wt_sub.add_parser("sync-main")
+    wt_sync.add_argument("--base", default="main")
+    wt_sync.add_argument("--remote", default="origin")
+    wt_sync.add_argument("--no-pull", action="store_true")
     wt_spawn = wt_sub.add_parser("spawn")
     wt_spawn.add_argument("unit_ids", nargs="+")
     wt_int = wt_sub.add_parser("integrate")
@@ -1778,6 +2011,31 @@ def main(argv: list[str] | None = None) -> int:
             "Branch guard passed.",
         )
     if args.command == "worktree":
+        if args.wt_command == "create":
+            result, errors = worktree_create(
+                args.repo,
+                args.branch,
+                slug=args.slug,
+                base=args.base,
+                remote=args.remote,
+                pull=not args.no_pull,
+            )
+            if errors or result is None:
+                return _report_errors(errors, "")
+            print(json.dumps(result, indent=2))
+            return 0
+        if args.wt_command == "sync-main":
+            result, errors = worktree_sync_main(
+                args.repo,
+                base=args.base,
+                remote=args.remote,
+                pull=not args.no_pull,
+            )
+            if result is not None:
+                print(json.dumps(result, indent=2))
+            if errors:
+                return _report_errors(errors, "")
+            return 0
         if args.wt_command == "spawn":
             print(json.dumps(worktree_spawn(args.repo, args.unit_ids), indent=2))
             return 0

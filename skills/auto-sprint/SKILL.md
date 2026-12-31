@@ -9,12 +9,13 @@ Run `discover` → `refine` → `arch-cyber-review` → `dor-dod` → `implement
 
 ## Rules
 - **Session Scratch & Isolation**: Store `sprint-state.md` and `exploration.md` out of repo in `/tmp/<repo>-<slug>/` (shared with subagents); delegate `discover` exploration, `implement-slices`, `review`, and `address-review` to fresh-context subagents. Wait reactively for `research` subagents.
-- **Branch Isolation**: Never edit `main`. Fetch `origin/main`, branch `<type>/<slug>`, record `branch` and `base: origin/main` in `sprint-state.md`. Use `yoke-ctl branch-guard` and `parallel-worktree` for parallel tracks.
+- **Worktree Isolation**: Never edit `main`. On `discover`, pull latest `main` and create `.worktrees/<slug>` on `<type>/<slug>` (`yoke-ctl worktree --repo . create <type>/<slug>`); record `worktree_path`, `branch`, `base: main`, and `base_sha` in `sprint-state.md`. Run all phases inside `worktree_path`; use `parallel-worktree` for parallel tracks.
 - **Autonomous Decisions**: Select **Preferred** wherever a phase presents options, recording assumptions and rationale in `sprint-state.md` (and `docs/specs/<slug>.md` when relevant).
-- **Hard Blockers (Halt, cleanup worktrees, switch to `mode: interactive`)**:
+- **Hard Blockers (Halt, cleanup temporary `-wt-` worktrees—keep sprint worktree—and switch to `mode: interactive`)**:
   - Contradicting a settled ADR or core `GLOSSARY.md` invariant.
-  - Unrelated baseline test failures on `origin/main`.
+  - Unrelated baseline test failures on `main`.
   - Missing core product intent risking destructive data/schema changes.
+  - Related changes merged to `main` (or rebase conflict) found during pre-publish `sync-main` requiring an alignment proposal.
   - Sensitive files (`.env*`, `secrets.json`, `appsettings*.json`) blocking verification (if verifiable without editing them, proceed and add a copyable snippet to the PR).
 - **Retry Bounds**: Max `1` backtrack from `implement-slices` to `refine`; max `2` `review` → `address-review` cycles.
 - **PR & Hand-Off**: Unless the user asked not to publish/push (stop after `pr-description`), open a **Ready** PR via `publish-pr` (with **Assumptions & Tradeoffs** if non-trivial). Summarize outcome, verification, and assumptions; route follow-ups in `mode: interactive`.
