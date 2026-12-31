@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -226,8 +227,55 @@ Offline mode.
         subprocess.run(["git", "clone", str(origin), str(peer)], check=True, capture_output=True, env=env)
         return origin, repo, peer, env
 
+    def test_validate_spec_file_enforces_out_of_repo_placement(self) -> None:
+        good_spec = """
+## Problem Statement
+Users wait too long.
+## Solution
+Batch requests.
+## User Stories
+1. As a shopper, I want fast lists.
+## Implementation Decisions
+Batch endpoint.
+## Testing Decisions
+HTTP seam.
+## Vertical Slices
+1. **Core batching**
+   - **Blocked by:** None
+   - **Delivers:** API
+   - **Acceptance Criteria:**
+     - [ ] Returns batch
+## Out of Scope
+Offline mode.
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            ext_spec = Path(tmp) / "spec.md"
+            ext_spec.write_text(good_spec, encoding="utf-8")
+            self.assertEqual(yoke_ctl.validate_spec_file(ext_spec, allow_in_repo=False), [])
+
+            missing = Path(tmp) / "missing.md"
+            self.assertTrue(any("not found" in err.lower() for err in yoke_ctl.validate_spec_file(missing)))
+
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            (repo / ".git").mkdir()
+            in_repo_spec = repo / "docs" / "specs" / "demo.md"
+            in_repo_spec.parent.mkdir(parents=True)
+            in_repo_spec.write_text(good_spec, encoding="utf-8")
+
+            errs = yoke_ctl.validate_spec_file(in_repo_spec, allow_in_repo=False)
+            self.assertTrue(any("outside the git working tree" in err for err in errs))
+            self.assertEqual(yoke_ctl.validate_spec_file(in_repo_spec, allow_in_repo=True), [])
+
+    def test_resolve_worktree_root_defaults_to_local_share_yoke(self) -> None:
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(yoke_ctl.WORKTREE_ROOT_ENV, None)
+            expected = (Path.home() / ".local" / "share" / "yoke" / "worktrees").resolve()
+            self.assertEqual(yoke_ctl._resolve_worktree_root(), expected)
+
     def test_worktree_create_and_pull_base_branch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
+            wt_root = Path(tmp) / "wt_root"
             _origin, repo, peer, env = self._init_repo_with_origin(tmp)
 
             # Push a new commit to origin/main while primary checkout sits behind on main.
@@ -239,164 +287,176 @@ Offline mode.
                 ["git", "-C", str(peer), "rev-parse", "HEAD"], check=True, text=True, capture_output=True, env=env
             ).stdout.strip()
 
-            created, errors = yoke_ctl.worktree_create(repo, "feat/new-flow")
-            self.assertEqual(errors, [])
-            assert created is not None
-            self.assertEqual(created["base"], "main")
-            self.assertEqual(created["base_sha"], upstream1_sha)
-            self.assertEqual(created["branch"], "feat/new-flow")
-            self.assertEqual(created["worktree_path"], str(repo / ".worktrees" / "new-flow"))
-            self.assertTrue(created["gitignored"])
-            self.assertTrue((repo / ".worktrees" / "new-flow" / "upstream1.txt").exists())
+            with mock.patch.dict(os.environ, {yoke_ctl.WORKTREE_ROOT_ENV: str(wt_root)}):
+                created, errors = yoke_ctl.worktree_create(repo, "feat/new-flow")
+                self.assertEqual(errors, [])
+                assert created is not None
+                self.assertEqual(created["base"], "main")
+                self.assertEqual(created["base_sha"], upstream1_sha)
+                self.assertEqual(created["branch"], "feat/new-flow")
+                expected_wt = (wt_root / repo.name / "new-flow").resolve()
+                self.assertEqual(created["worktree_path"], str(expected_wt))
+                self.assertTrue(created["outside_repo"])
+                self.assertFalse((repo / ".worktrees").exists())
+                self.assertTrue((expected_wt / "upstream1.txt").exists())
 
-            # Primary checkout stays on main and is fast-forwarded.
-            primary_branch = subprocess.run(
-                ["git", "-C", str(repo), "rev-parse", "--abbrev-ref", "HEAD"], check=True, text=True, capture_output=True, env=env
-            ).stdout.strip()
-            primary_sha = subprocess.run(
-                ["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, text=True, capture_output=True, env=env
-            ).stdout.strip()
-            self.assertEqual(primary_branch, "main")
-            self.assertEqual(primary_sha, upstream1_sha)
+                # Primary checkout stays on main and is fast-forwarded.
+                primary_branch = subprocess.run(
+                    ["git", "-C", str(repo), "rev-parse", "--abbrev-ref", "HEAD"], check=True, text=True, capture_output=True, env=env
+                ).stdout.strip()
+                primary_sha = subprocess.run(
+                    ["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, text=True, capture_output=True, env=env
+                ).stdout.strip()
+                self.assertEqual(primary_branch, "main")
+                self.assertEqual(primary_sha, upstream1_sha)
 
-            # Switch primary checkout to another branch and push another commit to origin/main.
-            subprocess.run(["git", "-C", str(repo), "checkout", "-b", "chore/other"], check=True, capture_output=True, env=env)
-            (peer / "upstream2.txt").write_text("two\n", encoding="utf-8")
-            subprocess.run(["git", "-C", str(peer), "add", "."], check=True, capture_output=True, env=env)
-            subprocess.run(["git", "-C", str(peer), "commit", "-m", "feat: upstream two"], check=True, capture_output=True, env=env)
-            subprocess.run(["git", "-C", str(peer), "push", "origin", "main"], check=True, capture_output=True, env=env)
-            upstream2_sha = subprocess.run(
-                ["git", "-C", str(peer), "rev-parse", "HEAD"], check=True, text=True, capture_output=True, env=env
-            ).stdout.strip()
+                # Switch primary checkout to another branch and push another commit to origin/main.
+                subprocess.run(["git", "-C", str(repo), "checkout", "-b", "chore/other"], check=True, capture_output=True, env=env)
+                (peer / "upstream2.txt").write_text("two\n", encoding="utf-8")
+                subprocess.run(["git", "-C", str(peer), "add", "."], check=True, capture_output=True, env=env)
+                subprocess.run(["git", "-C", str(peer), "commit", "-m", "feat: upstream two"], check=True, capture_output=True, env=env)
+                subprocess.run(["git", "-C", str(peer), "push", "origin", "main"], check=True, capture_output=True, env=env)
+                upstream2_sha = subprocess.run(
+                    ["git", "-C", str(peer), "rev-parse", "HEAD"], check=True, text=True, capture_output=True, env=env
+                ).stdout.strip()
 
-            created2, errors2 = yoke_ctl.worktree_create(repo, "feat/second-flow")
-            self.assertEqual(errors2, [])
-            assert created2 is not None
-            self.assertEqual(created2["base_sha"], upstream2_sha)
-            self.assertTrue((repo / ".worktrees" / "second-flow" / "upstream2.txt").exists())
-            still_other = subprocess.run(
-                ["git", "-C", str(repo), "rev-parse", "--abbrev-ref", "HEAD"], check=True, text=True, capture_output=True, env=env
-            ).stdout.strip()
-            local_main_sha = subprocess.run(
-                ["git", "-C", str(repo), "rev-parse", "refs/heads/main"], check=True, text=True, capture_output=True, env=env
-            ).stdout.strip()
-            self.assertEqual(still_other, "chore/other")
-            self.assertEqual(local_main_sha, upstream2_sha)
+                created2, errors2 = yoke_ctl.worktree_create(repo, "feat/second-flow")
+                self.assertEqual(errors2, [])
+                assert created2 is not None
+                self.assertEqual(created2["base_sha"], upstream2_sha)
+                self.assertTrue((wt_root / repo.name / "second-flow" / "upstream2.txt").exists())
+                still_other = subprocess.run(
+                    ["git", "-C", str(repo), "rev-parse", "--abbrev-ref", "HEAD"], check=True, text=True, capture_output=True, env=env
+                ).stdout.strip()
+                local_main_sha = subprocess.run(
+                    ["git", "-C", str(repo), "rev-parse", "refs/heads/main"], check=True, text=True, capture_output=True, env=env
+                ).stdout.strip()
+                self.assertEqual(still_other, "chore/other")
+                self.assertEqual(local_main_sha, upstream2_sha)
 
-            # Guardrails: protected branches, -wt-, duplicate path/branch, diverged local main.
-            for bad_branch in ("main", "master", "feat/bad-wt-name"):
-                res, errs = yoke_ctl.worktree_create(repo, bad_branch, pull=False)
-                self.assertIsNone(res)
-                self.assertTrue(errs)
+                # Guardrails: protected branches, -wt-, duplicate path/branch, diverged local main.
+                for bad_branch in ("main", "master", "feat/bad-wt-name"):
+                    res, errs = yoke_ctl.worktree_create(repo, bad_branch, pull=False)
+                    self.assertIsNone(res)
+                    self.assertTrue(errs)
 
-            dup_res, dup_errs = yoke_ctl.worktree_create(repo, "feat/new-flow", pull=False)
-            self.assertIsNone(dup_res)
-            self.assertTrue(any("already exists" in e for e in dup_errs))
+                dup_res, dup_errs = yoke_ctl.worktree_create(repo, "feat/new-flow", pull=False)
+                self.assertIsNone(dup_res)
+                self.assertTrue(any("already exists" in e for e in dup_errs))
 
-            dup_path_res, dup_path_errs = yoke_ctl.worktree_create(repo, "fix/new-flow", pull=False)
-            self.assertIsNone(dup_path_res)
-            self.assertTrue(any("Worktree path already exists" in e for e in dup_path_errs))
+                dup_path_res, dup_path_errs = yoke_ctl.worktree_create(repo, "fix/new-flow", pull=False)
+                self.assertIsNone(dup_path_res)
+                self.assertTrue(any("Worktree path already exists" in e for e in dup_path_errs))
 
-            # Diverge local main and verify pull_base_branch refuses non-FF update.
-            subprocess.run(["git", "-C", str(repo), "checkout", "main"], check=True, capture_output=True, env=env)
-            (repo / "local_only.txt").write_text("diverged\n", encoding="utf-8")
-            subprocess.run(["git", "-C", str(repo), "add", "."], check=True, capture_output=True, env=env)
-            subprocess.run(["git", "-C", str(repo), "commit", "-m", "chore: local diverge"], check=True, capture_output=True, env=env)
-            div_res, div_errs = yoke_ctl.worktree_create(repo, "feat/after-diverge")
-            self.assertIsNone(div_res)
-            self.assertTrue(any("cannot fast-forward" in e for e in div_errs))
+                # Diverge local main and verify pull_base_branch refuses non-FF update.
+                subprocess.run(["git", "-C", str(repo), "checkout", "main"], check=True, capture_output=True, env=env)
+                (repo / "local_only.txt").write_text("diverged\n", encoding="utf-8")
+                subprocess.run(["git", "-C", str(repo), "add", "."], check=True, capture_output=True, env=env)
+                subprocess.run(["git", "-C", str(repo), "commit", "-m", "chore: local diverge"], check=True, capture_output=True, env=env)
+                div_res, div_errs = yoke_ctl.worktree_create(repo, "feat/after-diverge")
+                self.assertIsNone(div_res)
+                self.assertTrue(any("cannot fast-forward" in e for e in div_errs))
 
     def test_worktree_sync_main_noop_rebase_and_conflict_abort(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
+            wt_root = Path(tmp) / "wt_root"
             _origin, repo, peer, env = self._init_repo_with_origin(tmp)
-            created, errors = yoke_ctl.worktree_create(repo, "feat/sync-me")
-            self.assertEqual(errors, [])
-            assert created is not None
-            wt = Path(created["worktree_path"])
+            with mock.patch.dict(os.environ, {yoke_ctl.WORKTREE_ROOT_ENV: str(wt_root)}):
+                created, errors = yoke_ctl.worktree_create(repo, "feat/sync-me")
+                self.assertEqual(errors, [])
+                assert created is not None
+                wt = Path(created["worktree_path"])
 
-            (wt / "feature.txt").write_text("feature work\n", encoding="utf-8")
-            subprocess.run(["git", "-C", str(wt), "add", "."], check=True, capture_output=True, env=env)
-            subprocess.run(["git", "-C", str(wt), "commit", "-m", "feat: add feature"], check=True, capture_output=True, env=env)
-            old_head = subprocess.run(
-                ["git", "-C", str(wt), "rev-parse", "HEAD"], check=True, text=True, capture_output=True, env=env
-            ).stdout.strip()
+                (wt / "feature.txt").write_text("feature work\n", encoding="utf-8")
+                subprocess.run(["git", "-C", str(wt), "add", "."], check=True, capture_output=True, env=env)
+                subprocess.run(["git", "-C", str(wt), "commit", "-m", "feat: add feature"], check=True, capture_output=True, env=env)
+                old_head = subprocess.run(
+                    ["git", "-C", str(wt), "rev-parse", "HEAD"], check=True, text=True, capture_output=True, env=env
+                ).stdout.strip()
 
-            # No upstream updates.
-            noop, noop_errs = yoke_ctl.worktree_sync_main(wt)
-            self.assertEqual(noop_errs, [])
-            assert noop is not None
-            self.assertFalse(noop["updated"])
-            self.assertFalse(noop["rebased"])
-            self.assertEqual(noop["incoming_commits"], [])
-            self.assertEqual(noop["ahead_count"], 1)
-            self.assertEqual(noop["head_sha"], old_head)
+                # No upstream updates.
+                noop, noop_errs = yoke_ctl.worktree_sync_main(wt)
+                self.assertEqual(noop_errs, [])
+                assert noop is not None
+                self.assertFalse(noop["updated"])
+                self.assertFalse(noop["rebased"])
+                self.assertEqual(noop["incoming_commits"], [])
+                self.assertEqual(noop["ahead_count"], 1)
+                self.assertEqual(noop["head_sha"], old_head)
 
-            # Non-conflicting update on origin/main.
-            (peer / "main_update.txt").write_text("from main\n", encoding="utf-8")
-            subprocess.run(["git", "-C", str(peer), "add", "."], check=True, capture_output=True, env=env)
-            subprocess.run(["git", "-C", str(peer), "commit", "-m", "feat: main update"], check=True, capture_output=True, env=env)
-            subprocess.run(["git", "-C", str(peer), "push", "origin", "main"], check=True, capture_output=True, env=env)
-            new_main_sha = subprocess.run(
-                ["git", "-C", str(peer), "rev-parse", "HEAD"], check=True, text=True, capture_output=True, env=env
-            ).stdout.strip()
+                # Non-conflicting update on origin/main.
+                (peer / "main_update.txt").write_text("from main\n", encoding="utf-8")
+                subprocess.run(["git", "-C", str(peer), "add", "."], check=True, capture_output=True, env=env)
+                subprocess.run(["git", "-C", str(peer), "commit", "-m", "feat: main update"], check=True, capture_output=True, env=env)
+                subprocess.run(["git", "-C", str(peer), "push", "origin", "main"], check=True, capture_output=True, env=env)
+                new_main_sha = subprocess.run(
+                    ["git", "-C", str(peer), "rev-parse", "HEAD"], check=True, text=True, capture_output=True, env=env
+                ).stdout.strip()
 
-            synced, sync_errs = yoke_ctl.worktree_sync_main(wt)
-            self.assertEqual(sync_errs, [])
-            assert synced is not None
-            self.assertTrue(synced["updated"])
-            self.assertTrue(synced["rebased"])
-            self.assertFalse(synced["conflict"])
-            self.assertEqual(synced["old_base_sha"], created["base_sha"])
-            self.assertEqual(synced["new_base_sha"], new_main_sha)
-            self.assertNotEqual(synced["head_sha"], old_head)
-            self.assertEqual(len(synced["incoming_commits"]), 1)
-            self.assertEqual(synced["incoming_commits"][0]["subject"], "feat: main update")
-            self.assertEqual(synced["incoming_files"], ["main_update.txt"])
-            self.assertEqual(synced["worktree_files"], ["feature.txt"])
-            self.assertEqual(synced["overlapping_files"], [])
-            self.assertTrue((wt / "main_update.txt").exists())
+                synced, sync_errs = yoke_ctl.worktree_sync_main(wt)
+                self.assertEqual(sync_errs, [])
+                assert synced is not None
+                self.assertTrue(synced["updated"])
+                self.assertTrue(synced["rebased"])
+                self.assertFalse(synced["conflict"])
+                self.assertEqual(synced["old_base_sha"], created["base_sha"])
+                self.assertEqual(synced["new_base_sha"], new_main_sha)
+                self.assertNotEqual(synced["head_sha"], old_head)
+                self.assertEqual(len(synced["incoming_commits"]), 1)
+                self.assertEqual(synced["incoming_commits"][0]["subject"], "feat: main update")
+                self.assertEqual(synced["incoming_files"], ["main_update.txt"])
+                self.assertEqual(synced["worktree_files"], ["feature.txt"])
+                self.assertEqual(synced["overlapping_files"], [])
+                self.assertTrue((wt / "main_update.txt").exists())
 
-            # Conflicting update on origin/main.
-            (peer / "feature.txt").write_text("conflicting main edit\n", encoding="utf-8")
-            subprocess.run(["git", "-C", str(peer), "add", "."], check=True, capture_output=True, env=env)
-            subprocess.run(["git", "-C", str(peer), "commit", "-m", "fix: edit feature"], check=True, capture_output=True, env=env)
-            subprocess.run(["git", "-C", str(peer), "push", "origin", "main"], check=True, capture_output=True, env=env)
+                # Conflicting update on origin/main.
+                (peer / "feature.txt").write_text("conflicting main edit\n", encoding="utf-8")
+                subprocess.run(["git", "-C", str(peer), "add", "."], check=True, capture_output=True, env=env)
+                subprocess.run(["git", "-C", str(peer), "commit", "-m", "fix: edit feature"], check=True, capture_output=True, env=env)
+                subprocess.run(["git", "-C", str(peer), "push", "origin", "main"], check=True, capture_output=True, env=env)
 
-            out_buf = io.StringIO()
-            err_buf = io.StringIO()
-            with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
-                rc = yoke_ctl.main(["worktree", "--repo", str(wt), "sync-main"])
-            self.assertEqual(rc, 1)
-            payload = json.loads(out_buf.getvalue())
-            self.assertTrue(payload["updated"])
-            self.assertFalse(payload["rebased"])
-            self.assertTrue(payload["conflict"])
-            self.assertEqual(payload["conflict_files"], ["feature.txt"])
-            self.assertEqual(payload["overlapping_files"], ["feature.txt"])
-            self.assertIn("aborted", err_buf.getvalue())
-            # Worktree must be clean after automatic rebase abort.
-            self.assertEqual(yoke_ctl.worktree_verify_clean(wt), [])
+                out_buf = io.StringIO()
+                err_buf = io.StringIO()
+                with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
+                    rc = yoke_ctl.main(["worktree", "--repo", str(wt), "sync-main"])
+                self.assertEqual(rc, 1)
+                payload = json.loads(out_buf.getvalue())
+                self.assertTrue(payload["updated"])
+                self.assertFalse(payload["rebased"])
+                self.assertTrue(payload["conflict"])
+                self.assertEqual(payload["conflict_files"], ["feature.txt"])
+                self.assertEqual(payload["overlapping_files"], ["feature.txt"])
+                self.assertIn("aborted", err_buf.getvalue())
+                # Worktree must be clean after automatic rebase abort.
+                self.assertEqual(yoke_ctl.worktree_verify_clean(wt), [])
 
     def test_worktree_verify_clean_is_scoped_to_current_branch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
+            wt_root = Path(tmp) / "wt_root"
             _origin, repo, _peer, _env = self._init_repo_with_origin(tmp)
-            alpha, err_a = yoke_ctl.worktree_create(repo, "feat/alpha", pull=False)
-            beta, err_b = yoke_ctl.worktree_create(repo, "feat/beta", pull=False)
-            self.assertEqual(err_a, [])
-            self.assertEqual(err_b, [])
-            assert alpha is not None and beta is not None
-            wt_alpha = Path(alpha["worktree_path"])
-            wt_beta = Path(beta["worktree_path"])
+            with mock.patch.dict(os.environ, {yoke_ctl.WORKTREE_ROOT_ENV: str(wt_root)}):
+                alpha, err_a = yoke_ctl.worktree_create(repo, "feat/alpha", pull=False)
+                beta, err_b = yoke_ctl.worktree_create(repo, "feat/beta", pull=False)
+                self.assertEqual(err_a, [])
+                self.assertEqual(err_b, [])
+                assert alpha is not None and beta is not None
+                wt_alpha = Path(alpha["worktree_path"])
+                wt_beta = Path(beta["worktree_path"])
 
-            yoke_ctl.worktree_spawn(wt_alpha, ["u1"])
-            self.assertTrue(yoke_ctl.worktree_verify_clean(wt_alpha))
-            self.assertEqual(yoke_ctl.worktree_verify_clean(wt_beta), [])
+                spawned = yoke_ctl.worktree_spawn(wt_alpha, ["u1"])
+                spawned_wt = Path(spawned["worktrees"][0]["worktree_path"])
+                self.assertEqual(spawned_wt, (wt_root / repo.name / "alpha-wt-u1").resolve())
+                self.assertFalse((wt_alpha / ".worktrees").exists())
+                self.assertTrue(yoke_ctl.worktree_verify_clean(wt_alpha))
+                self.assertEqual(yoke_ctl.worktree_verify_clean(wt_beta), [])
 
-            yoke_ctl.worktree_cleanup(wt_alpha, ["u1"])
-            self.assertEqual(yoke_ctl.worktree_verify_clean(wt_alpha), [])
+                yoke_ctl.worktree_cleanup(wt_alpha, ["u1"])
+                self.assertFalse(spawned_wt.exists())
+                self.assertEqual(yoke_ctl.worktree_verify_clean(wt_alpha), [])
 
     def test_branch_guard_and_worktree_lifecycle_in_temp_git_repo(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
+            wt_root = Path(tmp) / "wt_root"
             repo = Path(tmp) / "repo"
             repo.mkdir()
             env = {
@@ -417,27 +477,31 @@ Offline mode.
             subprocess.run(["git", "-C", str(repo), "checkout", "-b", "feat/parallel"], check=True, capture_output=True, env=env)
             self.assertEqual(yoke_ctl.check_branch_guard(repo), [])
 
-            spawned = yoke_ctl.worktree_spawn(repo, ["u1", "u2"])
-            fork_sha = spawned["fork_sha"]
-            for unit in spawned["worktrees"]:
-                wt = Path(unit["worktree_path"])
-                (wt / f"{unit['unit_id']}.txt").write_text(unit["unit_id"] + "\n", encoding="utf-8")
-                subprocess.run(["git", "-C", str(wt), "add", "."], check=True, capture_output=True, env=env)
-                subprocess.run(
-                    ["git", "-C", str(wt), "commit", "-m", f"feat: add {unit['unit_id']}"],
-                    check=True,
-                    capture_output=True,
-                    env=env,
-                )
+            with mock.patch.dict(os.environ, {yoke_ctl.WORKTREE_ROOT_ENV: str(wt_root)}):
+                spawned = yoke_ctl.worktree_spawn(repo, ["u1", "u2"])
+                fork_sha = spawned["fork_sha"]
+                self.assertFalse((repo / ".worktrees").exists())
+                for unit in spawned["worktrees"]:
+                    wt = Path(unit["worktree_path"])
+                    self.assertEqual(wt, (wt_root / repo.name / f"parallel-wt-{unit['unit_id']}").resolve())
+                    (wt / f"{unit['unit_id']}.txt").write_text(unit["unit_id"] + "\n", encoding="utf-8")
+                    subprocess.run(["git", "-C", str(wt), "add", "."], check=True, capture_output=True, env=env)
+                    subprocess.run(
+                        ["git", "-C", str(wt), "commit", "-m", f"feat: add {unit['unit_id']}"],
+                        check=True,
+                        capture_output=True,
+                        env=env,
+                    )
 
-            picked = yoke_ctl.worktree_integrate(repo, fork_sha, ["u1", "u2"])
-            self.assertEqual(len(picked), 2)
-            self.assertTrue((repo / "u1.txt").exists())
-            self.assertTrue((repo / "u2.txt").exists())
-            self.assertTrue(yoke_ctl.worktree_verify_clean(repo))
+                picked = yoke_ctl.worktree_integrate(repo, fork_sha, ["u1", "u2"])
+                self.assertEqual(len(picked), 2)
+                self.assertTrue((repo / "u1.txt").exists())
+                self.assertTrue((repo / "u2.txt").exists())
+                self.assertTrue(yoke_ctl.worktree_verify_clean(repo))
 
-            yoke_ctl.worktree_cleanup(repo, ["u1", "u2"])
-            self.assertEqual(yoke_ctl.worktree_verify_clean(repo), [])
+                yoke_ctl.worktree_cleanup(repo, ["u1", "u2"])
+                self.assertEqual(yoke_ctl.worktree_verify_clean(repo), [])
+                self.assertFalse((wt_root / repo.name).exists())
 
     def test_compute_and_format_repo_budget_reports_always_on_rules_and_skills(self) -> None:
         budget = yoke_ctl.compute_repo_budget(YOKE_ROOT)

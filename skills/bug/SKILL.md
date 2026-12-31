@@ -13,6 +13,6 @@ description: "Lightweight 2-gate surgical bug workflow (triage -> fix-and-verify
 *Pause for confirmation before editing.*
 
 ## Gate 2 — Fix & Verify
-1. Pull latest `main` and create `.worktrees/<slug>` on `fix/<slug>` via `yoke-ctl worktree --repo . create fix/<slug>` (unless already in a dedicated non-`main` worktree). Build a **Unit Context Pack** with `worktree_path` and run `implement-unit`.
+1. Pull latest `main` and create `~/.local/share/yoke/worktrees/<repo>/<slug>` on `fix/<slug>` via `yoke-ctl worktree --repo . create fix/<slug>` (unless already in a dedicated non-`main` worktree). Build a **Unit Context Pack** with `worktree_path` and run `implement-unit`.
 2. Run `review` (Spec axis verifies bug invariant + regression test), then `address-review` if needed.
 3. Keep atomic Conventional Commits on the fix branch and offer `pr-description` / `publish-pr` / `retro`.

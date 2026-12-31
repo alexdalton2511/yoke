@@ -428,6 +428,19 @@ def validate_spec_text(spec_text: str) -> list[str]:
     return errors
 
 
+def validate_spec_file(path: Path, allow_in_repo: bool = False) -> list[str]:
+    """Validate out-of-repo placement and required structure of a sprint spec file."""
+    if not path.exists():
+        return [f"Spec not found: {path}"]
+    errors: list[str] = []
+    if not allow_in_repo and _is_inside_git_worktree(path):
+        errors.append(
+            f"Spec '{path}' must live outside the git working tree (use /tmp/<repo>-<slug>/spec.md)."
+        )
+    errors.extend(validate_spec_text(_safe_read_text(path)))
+    return errors
+
+
 def format_trello_title(points: int | float, title: str) -> dict[str, Any]:
     """Validate/round story points to Fibonacci and format '[<points>] <Title>'."""
     cleaned_title = title.strip()
@@ -471,6 +484,33 @@ def check_branch_guard(repo: Path, require_clean: bool = True) -> list[str]:
 
 
 WORKTREE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+WORKTREE_ROOT_ENV = "YOKE_WORKTREE_ROOT"
+
+
+def _resolve_worktree_root(worktree_root: Path | None = None) -> Path:
+    """Resolve the external root directory for Yoke-managed git worktrees."""
+    if worktree_root is not None:
+        return worktree_root.expanduser().resolve()
+    env_root = os.environ.get(WORKTREE_ROOT_ENV, "").strip()
+    if env_root:
+        return Path(env_root).expanduser().resolve()
+    return (Path.home() / ".local" / "share" / "yoke" / "worktrees").resolve()
+
+
+def _is_subpath(child: Path, parent: Path) -> bool:
+    """Return True if `child` resolves inside (or equal to) `parent`."""
+    try:
+        child.resolve().relative_to(parent.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def _validate_repo_name(common_root: Path) -> tuple[str | None, str | None]:
+    repo_name = common_root.name.strip()
+    if not repo_name or repo_name in {".", ".."}:
+        return None, f"Could not derive a valid repository name from '{common_root}'."
+    return repo_name, None
 
 
 def _git_common_repo_root(repo: Path) -> Path:
@@ -568,14 +608,19 @@ def worktree_create(
     base: str = "main",
     remote: str = "origin",
     pull: bool = True,
+    worktree_root: Path | None = None,
 ) -> tuple[dict[str, Any] | None, list[str]]:
-    """Pull latest `base` (optional) and create `.worktrees/<slug>` on a new branch based on `base`."""
+    """Pull latest `base` (optional) and create an external worktree `<root>/<repo>/<slug>`."""
     resolved_slug, slug_err = _derive_worktree_slug(branch, slug_override=slug)
     if slug_err or resolved_slug is None:
         return None, [slug_err or "Invalid branch or worktree slug."]
 
     cleaned_branch = branch.strip()
     common_root = _git_common_repo_root(repo)
+    repo_name, repo_err = _validate_repo_name(common_root)
+    if repo_err or repo_name is None:
+        return None, [repo_err or "Invalid repository name."]
+
     if pull:
         base_sha, pull_errors = pull_base_branch(common_root, base=base, remote=remote)
         if pull_errors or base_sha is None:
@@ -586,7 +631,8 @@ def worktree_create(
             return None, [f"Base branch '{base}' does not exist locally."]
         base_sha = verify_base.stdout.strip()
 
-    wt_path = common_root / ".worktrees" / resolved_slug
+    resolved_root = _resolve_worktree_root(worktree_root)
+    wt_path = resolved_root / repo_name / resolved_slug
     if wt_path.exists():
         return None, [f"Worktree path already exists: {wt_path}"]
     if _git(common_root, "rev-parse", "--verify", f"refs/heads/{cleaned_branch}", check=False).returncode == 0:
@@ -598,14 +644,13 @@ def worktree_create(
         detail = (add_proc.stderr or add_proc.stdout).strip()
         return None, [f"Failed to create worktree '{wt_path}': {detail}"]
 
-    gitignored = _git(common_root, "check-ignore", "-q", ".worktrees", check=False).returncode == 0
     return {
         "repo_root": str(common_root),
         "worktree_path": str(wt_path),
         "branch": cleaned_branch,
         "base": base,
         "base_sha": base_sha,
-        "gitignored": gitignored,
+        "outside_repo": not _is_subpath(wt_path, common_root),
     }, []
 
 
@@ -691,17 +736,28 @@ def worktree_sync_main(
     ]
 
 
-def worktree_spawn(repo: Path, unit_ids: list[str]) -> dict[str, Any]:
-    """Spawn temporary parallel git worktrees under `.worktrees/<unit-id>`."""
+def worktree_spawn(repo: Path, unit_ids: list[str], worktree_root: Path | None = None) -> dict[str, Any]:
+    """Spawn temporary parallel git worktrees under `<root>/<repo>/<parent_slug>-wt-<unit-id>`."""
     errors = check_branch_guard(repo, require_clean=True)
     if errors:
         raise RuntimeError("; ".join(errors))
+    common_root = _git_common_repo_root(repo)
+    repo_name, repo_err = _validate_repo_name(common_root)
+    if repo_err or repo_name is None:
+        raise RuntimeError(repo_err or "Invalid repository name.")
     branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    parent_slug, slug_err = _derive_worktree_slug(branch)
+    if slug_err or parent_slug is None:
+        raise RuntimeError(slug_err or f"Invalid branch for parallel worktree: '{branch}'.")
+    resolved_root = _resolve_worktree_root(worktree_root)
     fork_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
     created = []
     for unit_id in unit_ids:
-        wt_path = repo / ".worktrees" / unit_id
+        if ".." in unit_id or not WORKTREE_SLUG_RE.match(unit_id):
+            raise RuntimeError(f"Invalid unit id '{unit_id}' (use [A-Za-z0-9._-] without '..').")
+        wt_path = resolved_root / repo_name / f"{parent_slug}-wt-{unit_id}"
         wt_branch = f"{branch}-wt-{unit_id}"
+        wt_path.parent.mkdir(parents=True, exist_ok=True)
         _git(repo, "worktree", "add", str(wt_path), "-b", wt_branch, fork_sha)
         created.append({"unit_id": unit_id, "worktree_path": str(wt_path), "branch": wt_branch})
     return {"branch": branch, "fork_sha": fork_sha, "worktrees": created}
@@ -723,21 +779,42 @@ def worktree_integrate(repo: Path, fork_sha: str, unit_ids: list[str]) -> list[s
     return picked
 
 
-def worktree_cleanup(repo: Path, unit_ids: list[str], force: bool = False) -> None:
+def worktree_cleanup(
+    repo: Path,
+    unit_ids: list[str],
+    force: bool = False,
+    worktree_root: Path | None = None,
+) -> None:
     """Remove temporary parallel worktrees and their `<branch>-wt-<unit-id>` branches."""
+    common_root = _git_common_repo_root(repo)
+    repo_name, _repo_err = _validate_repo_name(common_root)
+    resolved_root = _resolve_worktree_root(worktree_root)
     branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    parent_slug, _slug_err = _derive_worktree_slug(branch)
     for unit_id in unit_ids:
-        wt_path = repo / ".worktrees" / unit_id
         wt_branch = f"{branch}-wt-{unit_id}"
-        if wt_path.exists():
-            cmd = ["worktree", "remove"] + (["--force"] if force else []) + [str(wt_path)]
-            _git(repo, *cmd)
+        found_path = _find_worktree_for_branch(repo, wt_branch)
+        candidates: list[Path] = []
+        if found_path is not None:
+            candidates.append(found_path)
+        if repo_name is not None and parent_slug is not None:
+            candidates.append(resolved_root / repo_name / f"{parent_slug}-wt-{unit_id}")
+        candidates.append(repo / ".worktrees" / unit_id)
+        for wt_path in candidates:
+            if wt_path.exists():
+                cmd = ["worktree", "remove"] + (["--force"] if force else []) + [str(wt_path)]
+                _git(repo, *cmd)
+                break
         if _git(repo, "rev-parse", "--verify", wt_branch, check=False).returncode == 0:
             _git(repo, "branch", "-D", wt_branch)
     _git(repo, "worktree", "prune")
     wt_root = repo / ".worktrees"
     if wt_root.exists() and not any(wt_root.iterdir()):
         wt_root.rmdir()
+    if repo_name is not None:
+        ext_repo_dir = resolved_root / repo_name
+        if ext_repo_dir.exists() and not any(ext_repo_dir.iterdir()):
+            ext_repo_dir.rmdir()
 
 
 def _parse_github_origin_slug(repo: Path) -> tuple[str | None, str | None]:
@@ -1884,6 +1961,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     p_spec = sub.add_parser("validate-spec")
     p_spec.add_argument("path", type=Path)
+    p_spec.add_argument("--allow-fixture", action="store_true")
 
     p_order = sub.add_parser("slice-order")
     p_order.add_argument("path", type=Path)
@@ -1899,6 +1977,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     p_wt = sub.add_parser("worktree")
     p_wt.add_argument("--repo", type=Path, default=Path.cwd())
+    p_wt.add_argument("--worktree-root", type=Path, default=None)
     wt_sub = p_wt.add_subparsers(dest="wt_command", required=True)
     wt_create = wt_sub.add_parser("create")
     wt_create.add_argument("branch")
@@ -1989,7 +2068,10 @@ def main(argv: list[str] | None = None) -> int:
             "Exploration brief is valid.",
         )
     if args.command == "validate-spec":
-        return _report_errors(validate_spec_text(_safe_read_text(args.path)), "Spec is valid.")
+        return _report_errors(
+            validate_spec_file(args.path, allow_in_repo=args.allow_fixture),
+            "Spec is valid.",
+        )
     if args.command == "slice-order":
         slices = parse_spec_slices(_safe_read_text(args.path))
         waves, errors = compute_slice_waves(slices)
@@ -2019,6 +2101,7 @@ def main(argv: list[str] | None = None) -> int:
                 base=args.base,
                 remote=args.remote,
                 pull=not args.no_pull,
+                worktree_root=args.worktree_root,
             )
             if errors or result is None:
                 return _report_errors(errors, "")
@@ -2037,14 +2120,24 @@ def main(argv: list[str] | None = None) -> int:
                 return _report_errors(errors, "")
             return 0
         if args.wt_command == "spawn":
-            print(json.dumps(worktree_spawn(args.repo, args.unit_ids), indent=2))
+            print(
+                json.dumps(
+                    worktree_spawn(args.repo, args.unit_ids, worktree_root=args.worktree_root),
+                    indent=2,
+                )
+            )
             return 0
         if args.wt_command == "integrate":
             picked = worktree_integrate(args.repo, args.fork_sha, args.unit_ids)
             print(json.dumps({"integrated_commits": picked}, indent=2))
             return 0
         if args.wt_command == "cleanup":
-            worktree_cleanup(args.repo, args.unit_ids, force=args.force)
+            worktree_cleanup(
+                args.repo,
+                args.unit_ids,
+                force=args.force,
+                worktree_root=args.worktree_root,
+            )
             print("Cleaned up worktrees.")
             return 0
         if args.wt_command == "verify-clean":

@@ -14,12 +14,12 @@ flowchart TD
     end
 
     subgraph SG_PLAN["Plan and Formal Gate (Phases 1-4)"]
-        P1["Phase 1: discover - worktree create (pull main -> .worktrees/slug), GLOSSARY, ADRs, research, validate-exploration"]
+        P1["Phase 1: discover - worktree create (pull main -> ~/.local/share/yoke/worktrees/repo/slug), GLOSSARY, ADRs, research, validate-exploration"]
         G_DISC{"Mode?"}:::gate
         G_DISC_H["Human Gate: review 2-3 options + Preferred"]
         G_DISC_A["Auto-pick Preferred, log in sprint-state.md"]
 
-        P2["Phase 2: refine - docs/specs/slug.md, validate-spec, slice-order"]
+        P2["Phase 2: refine - /tmp/repo-slug/spec.md, validate-spec, slice-order"]
         G_FORMAL{"Formal trigger?"}:::gate
         F_TLA["TLA+: equal-named Spec.tla + Spec.mmd + Spec.png/.jpg (direction LR, compartments, <=5w labels, --theme yoke, check-tla parity; no image inspection)"]:::formal
         F_LEAN["Lean 4: flag stdlib-only proof (no Mathlib) for implement-slices"]:::formal
@@ -46,7 +46,7 @@ flowchart TD
 
         P5["Phase 5: implement-slices - slice-order waves, branch-guard"]
         G_WAVE{"Parallel wave (>1 slice)?"}:::gate
-        WT_SPAWN["parallel-worktree: spawn .worktrees/unit-id"]
+        WT_SPAWN["parallel-worktree: spawn ~/.local/share/yoke/worktrees/repo/slug-wt-unit-id"]
         PACK["Build Unit Context Pack (spec, seams, exploration, ADRs, checks)"]
         G_IMP_F{"Formal triggered?"}:::gate
         IMP_F["Lean 4 proof (check-lean, 0 sorry/axiom) + formal cmds + >=1 conformance/trace-replay test"]:::formal
